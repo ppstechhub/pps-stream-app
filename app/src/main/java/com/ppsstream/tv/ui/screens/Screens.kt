@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -12,6 +13,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,18 +27,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.ppsstream.tv.model.Channel
 import com.ppsstream.tv.model.StreamingApp
 import com.ppsstream.tv.model.TvSourceConfig
+import com.ppsstream.tv.ui.components.StreamingBrandBadge
 import kotlinx.coroutines.delay
 
 @Composable
@@ -48,6 +56,9 @@ fun HomeScreen(
     onOpenAddApp: () -> Unit,
     onLaunchApp: (StreamingApp) -> Unit
 ) {
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val gridCols = if (isLandscape) 4 else 3
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -59,14 +70,16 @@ fun HomeScreen(
                     modifier = Modifier.weight(2.2f).clickable(onClick = onOpenLiveTv),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.LiveTv, contentDescription = null, modifier = Modifier.size(36.dp))
-                        Spacer(Modifier.width(14.dp))
+                    Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.LiveTv, contentDescription = null, modifier = Modifier.size(34.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column {
-                            Text("Live TV", style = MaterialTheme.typography.titleLarge)
+                            Text("Live TV", style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)
                             Text(
-                                text = if (sourceConfig.isConfigured) "$channelCount channels ready" else "Tap to configure playlist",
-                                style = MaterialTheme.typography.bodyMedium
+                                text = if (sourceConfig.sources.isNotEmpty()) "$channelCount channels ready" else "Tap to add sources",
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -75,10 +88,13 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f).clickable(onClick = onOpenTvSettings),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Icon(Icons.Default.SettingsInputComponent, contentDescription = null)
-                        Text("TV Settings", style = MaterialTheme.typography.titleMedium)
-                        Text("Scan/URL/file", style = MaterialTheme.typography.bodySmall)
+                        Text("TV Settings", style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+                        Text("${sourceConfig.sources.size} sources", style = MaterialTheme.typography.bodySmall, maxLines = 1)
                     }
                 }
             }
@@ -86,11 +102,11 @@ fun HomeScreen(
 
         if (recentApps.isNotEmpty()) {
             item {
-                Text("Recently Watched Streaming", style = MaterialTheme.typography.titleMedium)
+                Text("Recently Watched Streaming", style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(recentApps.take(5), key = { it.id }) { app ->
-                        StreamingAppCard(app = app, modifier = Modifier.width(150.dp), onClick = { onLaunchApp(app) })
+                        StreamingAppGridCard(app = app, modifier = Modifier.width(126.dp), onClick = { onLaunchApp(app) })
                     }
                 }
             }
@@ -102,32 +118,79 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("All Streaming Apps", style = MaterialTheme.typography.titleMedium)
+                Text("All Streaming Apps", style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 TextButton(onClick = onOpenAddApp) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    Text("Add App")
+                    Text("Add App", maxLines = 1, softWrap = false)
                 }
             }
         }
-        items(allApps.chunked(3)) { row ->
+        items(allApps.chunked(gridCols)) { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { app ->
-                    StreamingAppCard(app = app, modifier = Modifier.weight(1f), onClick = { onLaunchApp(app) })
+                    StreamingAppGridCard(app = app, modifier = Modifier.weight(1f), onClick = { onLaunchApp(app) })
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(gridCols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun StreamingAppCard(app: StreamingApp, modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier = modifier.clickable(onClick = onClick), shape = RoundedCornerShape(14.dp)) {
-        Column(modifier = Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.OndemandVideo, contentDescription = app.name, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.height(6.dp))
-            Text(app.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+fun AppsGridScreen(
+    apps: List<StreamingApp>,
+    onOpenAddApp: () -> Unit,
+    onLaunchApp: (StreamingApp) -> Unit
+) {
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val columns = if (isLandscape) 4 else 3
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("All Streaming Apps", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Button(onClick = onOpenAddApp) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add App", maxLines = 1, softWrap = false)
+            }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            items(apps, key = { it.id }) { app ->
+                StreamingAppGridCard(app = app, modifier = Modifier.fillMaxWidth(), onClick = { onLaunchApp(app) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreamingAppGridCard(app: StreamingApp, modifier: Modifier, onClick: () -> Unit) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StreamingBrandBadge(name = app.name, size = 50.dp)
+            Text(
+                text = app.name,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 }
@@ -157,7 +220,7 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        items(matchingChannels.take(15)) { ch ->
+        items(matchingChannels.take(25)) { ch ->
             ListItem(
                 headlineContent = { Text("${ch.number}. ${ch.name}") },
                 supportingContent = { Text(ch.group) },
@@ -166,8 +229,8 @@ fun SearchScreen(
         }
         items(matchingApps) { app ->
             ListItem(
+                leadingContent = { StreamingBrandBadge(name = app.name, size = 36.dp) },
                 headlineContent = { Text(app.name) },
-                supportingContent = { Text(app.category) },
                 modifier = Modifier.clickable { onLaunchApp(app) }
             )
         }
@@ -177,7 +240,12 @@ fun SearchScreen(
 @Composable
 fun LiveTvPanel(
     channels: List<Channel>,
-    initialCategory: String,
+    favouriteUrls: List<String>,
+    selectedCategory: String,
+    onSelectCategory: (String) -> Unit,
+    lastPlayingStreamUrl: String?,
+    onChannelPlaying: (String) -> Unit,
+    onToggleFavourite: (String) -> Unit,
     isFullScreen: Boolean,
     onToggleFullScreen: (Boolean) -> Unit,
     onOpenTvSettings: () -> Unit,
@@ -185,25 +253,82 @@ fun LiveTvPanel(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    var category by remember(initialCategory) { mutableStateOf(initialCategory) }
-    val categories = listOf("All", "Telugu", "Hindi", "English", "Cartoon")
-    val filtered = remember(channels, category) {
-        if (category == "All") channels else channels.filter { it.group.contains(category, ignoreCase = true) }
+    val categories = listOf("All", "Favourite", "Telugu", "Hindi", "English", "Cartoon")
+    var listSearchQuery by remember(selectedCategory) { mutableStateOf("") }
+
+    val filtered = remember(channels, selectedCategory, favouriteUrls, listSearchQuery) {
+        val base = when (selectedCategory) {
+            "All" -> channels
+            "Favourite" -> channels.filter { it.streamUrl in favouriteUrls }
+            else -> channels.filter { it.group.equals(selectedCategory, ignoreCase = true) || it.group.contains(selectedCategory, ignoreCase = true) }
+        }
+        if (listSearchQuery.isBlank()) base
+        else base.filter { it.name.contains(listSearchQuery, ignoreCase = true) }
     }
 
-    var currentIndex by remember { mutableIntStateOf(0) }
-    var numberBuffer by remember { mutableStateOf("") }
-    var showFsControls by remember { mutableStateOf(false) }
+    var currentChannelUrl by remember { mutableStateOf(lastPlayingStreamUrl) }
+    val activeChannel = remember(channels, filtered, currentChannelUrl) {
+        channels.firstOrNull { it.streamUrl == currentChannelUrl } ?: filtered.firstOrNull()
+    }
 
-    val currentChannel = filtered.getOrNull(currentIndex)
+    var numberBuffer by remember { mutableStateOf("") }
+    var showOverlayControls by remember { mutableStateOf(!isFullScreen) }
+    var isPlaying by remember { mutableStateOf(true) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+
+    val exoPlayer = remember {
+        ExoPlayer.Builder(context).build().apply {
+            playWhenReady = true
+        }
+    }
+
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose {
+            exoPlayer.removeListener(listener)
+            exoPlayer.release()
+        }
+    }
+
+    LaunchedEffect(activeChannel?.streamUrl) {
+        val target = activeChannel?.streamUrl ?: return@LaunchedEffect
+        if (exoPlayer.currentMediaItem?.localConfiguration?.uri?.toString() != target) {
+            exoPlayer.setMediaItem(MediaItem.fromUri(target))
+            exoPlayer.prepare()
+            exoPlayer.play()
+        }
+        currentChannelUrl = target
+        onChannelPlaying(target)
+    }
+
+    LaunchedEffect(exoPlayer) {
+        while (true) {
+            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            durationMs = exoPlayer.duration.coerceAtLeast(0L)
+            delay(500)
+        }
+    }
 
     fun nextChannel() {
-        if (filtered.isNotEmpty()) currentIndex = (currentIndex + 1) % filtered.size
+        if (filtered.isEmpty()) return
+        val idx = filtered.indexOfFirst { it.streamUrl == activeChannel?.streamUrl }
+        val next = filtered[(idx + 1).mod(filtered.size)]
+        currentChannelUrl = next.streamUrl
     }
 
     fun prevChannel() {
-        if (filtered.isNotEmpty()) currentIndex = if (currentIndex - 1 < 0) filtered.lastIndex else currentIndex - 1
+        if (filtered.isEmpty()) return
+        val idx = filtered.indexOfFirst { it.streamUrl == activeChannel?.streamUrl }
+        val prev = filtered[if (idx <= 0) filtered.lastIndex else idx - 1]
+        currentChannelUrl = prev.streamUrl
     }
 
     LaunchedEffect(numberBuffer) {
@@ -211,17 +336,18 @@ fun LiveTvPanel(
             delay(1200)
             val target = numberBuffer.toIntOrNull()
             if (target != null) {
-                val idx = filtered.indexOfFirst { it.number == target }
-                if (idx != -1) currentIndex = idx
+                channels.firstOrNull { it.number == target }?.let {
+                    currentChannelUrl = it.streamUrl
+                }
             }
             numberBuffer = ""
         }
     }
 
-    LaunchedEffect(isFullScreen, showFsControls) {
-        if (isFullScreen && showFsControls) {
+    LaunchedEffect(isFullScreen, showOverlayControls) {
+        if (isFullScreen && showOverlayControls) {
             delay(4000)
-            showFsControls = false
+            showOverlayControls = false
         }
     }
 
@@ -232,24 +358,191 @@ fun LiveTvPanel(
             window?.let {
                 WindowCompat.getInsetsController(it, it.decorView).hide(WindowInsetsCompat.Type.systemBars())
             }
+            showOverlayControls = false
         } else {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             window?.let {
                 WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars())
             }
+            showOverlayControls = true
         }
         onDispose {}
     }
 
-    val exoPlayer = remember { ExoPlayer.Builder(context).build().apply { playWhenReady = true } }
-    LaunchedEffect(currentChannel?.streamUrl) {
-        currentChannel?.let {
-            exoPlayer.setMediaItem(MediaItem.fromUri(it.streamUrl))
-            exoPlayer.prepare()
-            exoPlayer.play()
+    @Composable
+    fun PlayerSurfaceBox(modifier: Modifier) {
+        Box(
+            modifier = modifier
+                .background(Color.Black)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() }
+                ) { showOverlayControls = !showOverlayControls }
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        player = exoPlayer
+                        useController = false
+                        keepScreenOn = true
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // Top badge for active channel
+            if (showOverlayControls || !isFullScreen) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = activeChannel?.let { "CH ${it.number} • ${it.name}" } ?: (statusMessage ?: "No channel"),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Bottom progress track + play/pause + prev/next + fullscreen icon ONLY
+            AnimatedVisibility(
+                visible = showOverlayControls || !isFullScreen,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.68f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    val isSeekable = durationMs > 0L
+                    Slider(
+                        value = if (isSeekable) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 1f,
+                        onValueChange = { frac ->
+                            if (isSeekable) {
+                                exoPlayer.seekTo((frac * durationMs).toLong())
+                            }
+                        },
+                        enabled = isSeekable,
+                        modifier = Modifier.fillMaxWidth().height(20.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { prevChannel() }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = Color.White)
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (isPlaying) "Pause" else "Play",
+                                    tint = Color.White
+                                )
+                            }
+                            IconButton(onClick = { nextChannel() }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = Color.White)
+                            }
+                            if (!isSeekable) {
+                                Text("LIVE", color = Color(0xFFEF4444), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 4.dp))
+                            }
+                        }
+                        IconButton(
+                            onClick = { onToggleFullScreen(!isFullScreen) },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                contentDescription = if (isFullScreen) "Short View" else "Full Screen",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
-    DisposableEffect(Unit) { onDispose { exoPlayer.release() } }
+
+    @Composable
+    fun ChannelBrowserPanel(modifier: Modifier) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ScrollableTabRow(
+                    selectedTabIndex = categories.indexOf(selectedCategory).coerceAtLeast(0),
+                    edgePadding = 0.dp,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    categories.forEach { cat ->
+                        Tab(
+                            selected = cat == selectedCategory,
+                            onClick = { onSelectCategory(cat) },
+                            text = { Text(cat, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium) }
+                        )
+                    }
+                }
+                IconButton(onClick = onOpenTvSettings) {
+                    Icon(Icons.Default.SettingsInputComponent, contentDescription = "TV Settings")
+                }
+            }
+
+            OutlinedTextField(
+                value = listSearchQuery,
+                onValueChange = { listSearchQuery = it },
+                placeholder = { Text("Search $selectedCategory channels...", maxLines = 1) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(filtered, key = { _, ch -> "${ch.number}-${ch.streamUrl}" }) { _, ch ->
+                    val isFav = ch.streamUrl in favouriteUrls
+                    val isSelected = ch.streamUrl == activeChannel?.streamUrl
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = "${ch.number}. ${ch.name}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        supportingContent = {
+                            Text(ch.group, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                        },
+                        trailingContent = {
+                            IconButton(onClick = { onToggleFavourite(ch.streamUrl) }) {
+                                Icon(
+                                    imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = "Favourite",
+                                    tint = if (isFav) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .clickable { currentChannelUrl = ch.streamUrl }
+                            .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    )
+                }
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -258,7 +551,7 @@ fun LiveTvPanel(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        if (isFullScreen) { showFsControls = !showFsControls; true } else false
+                        if (isFullScreen) { showOverlayControls = !showOverlayControls; true } else false
                     }
                     Key.DirectionUp -> { nextChannel(); true }
                     Key.DirectionDown -> { prevChannel(); true }
@@ -270,7 +563,7 @@ fun LiveTvPanel(
                     }
                     Key.Back -> {
                         if (isFullScreen) {
-                            if (showFsControls) showFsControls = false else onToggleFullScreen(false)
+                            if (showOverlayControls) showOverlayControls = false else onToggleFullScreen(false)
                             true
                         } else false
                     }
@@ -279,103 +572,24 @@ fun LiveTvPanel(
             }
     ) {
         if (isFullScreen) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() }
-                    ) { showFsControls = !showFsControls }
+            PlayerSurfaceBox(modifier = Modifier.fillMaxSize())
+        } else if (isLandscape) {
+            // Compact landscape split view: player left, categories + search + TV settings right
+            Row(
+                modifier = Modifier.fillMaxSize().padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                AndroidView(
-                    factory = { ctx -> PlayerView(ctx).apply { player = exoPlayer; useController = false; keepScreenOn = true } },
-                    modifier = Modifier.fillMaxSize()
-                )
-                AnimatedVisibility(
-                    visible = showFsControls,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp)
-                ) {
-                    Surface(color = Color.Black.copy(alpha = 0.8f), shape = RoundedCornerShape(16.dp)) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text("CH ${currentChannel?.number ?: "-"} ${currentChannel?.name.orEmpty()}", color = Color.White)
-                            IconButton(onClick = { prevChannel() }) {
-                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = Color.White)
-                            }
-                            IconButton(onClick = { nextChannel() }) {
-                                Icon(Icons.Default.KeyboardArrowUp, contentDescription = null, tint = Color.White)
-                            }
-                            Button(onClick = { showFsControls = false; onToggleFullScreen(false) }) {
-                                Icon(Icons.Default.FullscreenExit, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Short View")
-                            }
-                        }
-                    }
-                }
+                PlayerSurfaceBox(modifier = Modifier.weight(0.56f).fillMaxHeight())
+                ChannelBrowserPanel(modifier = Modifier.weight(0.44f).fillMaxHeight())
             }
         } else {
-            Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = currentChannel?.let { "CH ${it.number} • ${it.name}" } ?: (statusMessage ?: "No channels loaded"),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    OutlinedButton(onClick = onOpenTvSettings) {
-                        Icon(Icons.Default.SettingsInputComponent, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("TV Settings")
-                    }
-                }
-
-                Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
-                    AndroidView(
-                        factory = { ctx -> PlayerView(ctx).apply { player = exoPlayer; useController = false; keepScreenOn = true } },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Row(
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
-                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                    ) {
-                        IconButton(onClick = { prevChannel() }) {
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = Color.White)
-                        }
-                        IconButton(onClick = { nextChannel() }) {
-                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = null, tint = Color.White)
-                        }
-                        IconButton(onClick = { onToggleFullScreen(true) }) {
-                            Icon(Icons.Default.Fullscreen, contentDescription = null, tint = Color.White)
-                        }
-                    }
-                }
-
-                ScrollableTabRow(selectedTabIndex = categories.indexOf(category).coerceAtLeast(0)) {
-                    categories.forEach { cat ->
-                        Tab(selected = cat == category, onClick = { category = cat; currentIndex = 0 }, text = { Text(cat) })
-                    }
-                }
-
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    itemsIndexed(filtered) { index, ch ->
-                        ListItem(
-                            headlineContent = { Text("${ch.number}. ${ch.name}") },
-                            supportingContent = { Text(ch.group) },
-                            modifier = Modifier
-                                .clickable { currentIndex = index }
-                                .background(if (index == currentIndex) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                        )
-                    }
-                }
+            // Compact portrait view: reduced player height so tabs, search, TV settings & list fit comfortably
+            Column(
+                modifier = Modifier.fillMaxSize().padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PlayerSurfaceBox(modifier = Modifier.fillMaxWidth().height(190.dp))
+                ChannelBrowserPanel(modifier = Modifier.weight(1f).fillMaxWidth())
             }
         }
 

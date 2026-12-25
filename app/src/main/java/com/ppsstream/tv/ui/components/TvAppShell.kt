@@ -41,7 +41,7 @@ fun TvAppShell(
     var hasFocus by remember { mutableStateOf(false) }
 
     val isExpanded = isHovered || hasFocus
-    val railWidth by animateDpAsState(targetValue = if (isExpanded) 210.dp else 72.dp, label = "railWidth")
+    val railWidth by animateDpAsState(targetValue = if (isExpanded) 196.dp else 64.dp, label = "railWidth")
 
     Row(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (!isFullScreen) {
@@ -52,7 +52,7 @@ fun TvAppShell(
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .hoverable(hoverSource)
                     .onFocusChanged { hasFocus = it.hasFocus }
-                    .padding(vertical = 20.dp, horizontal = 10.dp),
+                    .padding(vertical = 16.dp, horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 NavDestination.entries.forEach { dest ->
@@ -60,7 +60,7 @@ fun TvAppShell(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(44.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                             .clickable { onSelect(dest) }
@@ -78,6 +78,7 @@ fun TvAppShell(
                                 Text(
                                     text = dest.label,
                                     maxLines = 1,
+                                    softWrap = false,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                 )

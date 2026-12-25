@@ -5,10 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -16,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ppsstream.tv.data.AppRepository
 import com.ppsstream.tv.model.Channel
+import com.ppsstream.tv.model.SourceEntry
 import com.ppsstream.tv.model.TvSourceConfig
 import com.ppsstream.tv.ui.components.*
 import com.ppsstream.tv.ui.screens.*
@@ -43,15 +41,24 @@ private fun PpsStreamApp() {
     val allApps by repo.allStreamingAppsFlow.collectAsState(initial = emptyList())
 
     var selectedNav by remember { mutableStateOf(NavDestination.HOME) }
+    var selectedCategory by remember { mutableStateOf("All") }
+    var lastPlayingStreamUrl by remember { mutableStateOf<String?>(null) }
+
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isFullScreen by remember { mutableStateOf(false) }
 
     var showTvSettings by remember { mutableStateOf(false) }
     var showAddApp by remember { mutableStateOf(false) }
+    var pendingLocalName by remember { mutableStateOf("Local Playlist") }
+    var pendingLocalLang by remember { mutableStateOf("All") }
 
-    LaunchedEffect(Unit) {
-        channels = repo.loadCachedChannels()
+    LaunchedEffect(sourceConfig.sources) {
+        if (sourceConfig.sources.isNotEmpty()) {
+            channels = repo.loadCachedMergedChannels(sourceConfig.sources)
+        } else {
+            channels = emptyList()
+        }
     }
 
     val localFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -59,10 +66,8 @@ private fun PpsStreamApp() {
             scope.launch {
                 val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (text.isNotBlank()) {
-                    channels = repo.saveLocalPlaylist(text, sourceConfig.defaultCategory)
-                    statusMessage = "Loaded ${channels.size} channels from local file"
-                    showTvSettings = false
-                    selectedNav = NavDestination.LIVE_TV
+                    repo.saveLocalSourceContent(pendingLocalName, pendingLocalLang, text)
+                    statusMessage = "Saved local source"
                 }
             }
         }
@@ -80,7 +85,7 @@ private fun PpsStreamApp() {
                 recentApps = recentApps,
                 allApps = allApps,
                 onOpenLiveTv = {
-                    if (sourceConfig.isConfigured || channels.isNotEmpty()) selectedNav = NavDestination.LIVE_TV
+                    if (sourceConfig.sources.isNotEmpty() || channels.isNotEmpty()) selectedNav = NavDestination.LIVE_TV
                     else showTvSettings = true
                 },
                 onOpenTvSettings = { showTvSettings = true },
@@ -94,7 +99,10 @@ private fun PpsStreamApp() {
             NavDestination.SEARCH -> SearchScreen(
                 channels = channels,
                 apps = allApps,
-                onSelectChannel = { selectedNav = NavDestination.LIVE_TV },
+                onSelectChannel = { ch ->
+                    lastPlayingStreamUrl = ch.streamUrl
+                    selectedNav = NavDestination.LIVE_TV
+                },
                 onLaunchApp = { app ->
                     scope.launch { repo.markAppOpened(app.id) }
                     launchStreamingApp(context, app)
@@ -103,60 +111,75 @@ private fun PpsStreamApp() {
 
             NavDestination.LIVE_TV -> LiveTvPanel(
                 channels = channels,
-                initialCategory = sourceConfig.defaultCategory,
+                favouriteUrls = sourceConfig.favouriteUrls,
+                selectedCategory = selectedCategory,
+                onSelectCategory = { selectedCategory = it },
+                lastPlayingStreamUrl = lastPlayingStreamUrl,
+                onChannelPlaying = { lastPlayingStreamUrl = it },
+                onToggleFavourite = { url -> scope.launch { repo.toggleFavourite(url) } },
                 isFullScreen = isFullScreen,
                 onToggleFullScreen = { isFullScreen = it },
                 onOpenTvSettings = { showTvSettings = true },
                 statusMessage = statusMessage
             )
 
-            NavDestination.APPS -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("All Streaming Apps", style = MaterialTheme.typography.titleLarge)
-                        Button(onClick = { showAddApp = true }) { Text("Add App") }
-                    }
+            NavDestination.APPS -> AppsGridScreen(
+                apps = allApps,
+                onOpenAddApp = { showAddApp = true },
+                onLaunchApp = { app ->
+                    scope.launch { repo.markAppOpened(app.id) }
+                    launchStreamingApp(context, app)
                 }
-                items(allApps) { app ->
-                    ListItem(
-                        headlineContent = { Text(app.name) },
-                        supportingContent = { Text(app.packageName ?: app.launchUrl.orEmpty()) },
-                        modifier = Modifier.clickable {
-                            scope.launch { repo.markAppOpened(app.id) }
-                            launchStreamingApp(context, app)
-                        }
-                    )
-                }
-            }
+            )
 
-            NavDestination.SETTINGS -> Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NavDestination.SETTINGS -> Column(
+                modifier = Modifier.fillMaxSize().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text("TV Settings", style = MaterialTheme.typography.headlineSmall)
-                Text("Configured: ${sourceConfig.isConfigured} • Cached Channels: ${channels.size}")
-                Button(onClick = { showTvSettings = true }) { Text("Configure Playlist / QR Link") }
+                Text("Configured Sources: ${sourceConfig.sources.size} • Merged Channels: ${channels.size}")
+                Button(onClick = { showTvSettings = true }) {
+                    Text("Manage Sources", maxLines = 1, softWrap = false)
+                }
             }
         }
     }
 
     if (showTvSettings) {
-        TvSettingsDialog(
-            currentConfig = sourceConfig,
+        TvSettingsManagerDialog(
+            sources = sourceConfig.sources,
             onDismiss = { showTvSettings = false },
-            onPickLocalFile = { localFilePicker.launch("*/*") },
-            onSaveAndSync = { url, cat ->
+            onAddSource = { name, url, lang ->
                 scope.launch {
-                    repo.saveSourceConfig(url, cat)
-                    repo.fetchAndCachePlaylist(url).onSuccess { parsed ->
-                        channels = parsed
-                        statusMessage = "Synced ${parsed.size} channels"
-                    }.onFailure {
-                        statusMessage = "Sync failed; using cached list"
-                    }
-                    showTvSettings = false
-                    selectedNav = NavDestination.LIVE_TV
+                    val saved = repo.upsertSource(SourceEntry(id = "", name = name, url = url, targetLanguage = lang))
+                    repo.fetchSource(saved)
+                    val updated = sourceConfig.sources + saved
+                    channels = repo.loadCachedMergedChannels(updated)
+                }
+            },
+            onEditSource = { entry ->
+                scope.launch {
+                    repo.upsertSource(entry)
+                    if (!entry.isLocal) repo.fetchSource(entry)
+                    val updated = sourceConfig.sources.map { if (it.id == entry.id) entry else it }
+                    channels = repo.loadCachedMergedChannels(updated)
+                }
+            },
+            onDeleteSource = { id ->
+                scope.launch {
+                    repo.deleteSource(id)
+                }
+            },
+            onPickLocalFile = { name, lang ->
+                pendingLocalName = name
+                pendingLocalLang = lang
+                localFilePicker.launch("*/*")
+            },
+            onSyncAll = {
+                scope.launch {
+                    val (merged, ok) = repo.syncAllSources(sourceConfig.sources)
+                    channels = merged
+                    statusMessage = "Synced $ok/${sourceConfig.sources.size} sources (${merged.size} channels)"
                 }
             }
         )

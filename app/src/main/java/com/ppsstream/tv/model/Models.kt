@@ -6,8 +6,18 @@ data class Channel(
     val number: Int,
     val name: String,
     val logoUrl: String?,
-    val group: String,
-    val streamUrl: String
+    val group: String,      // Normalized: Telugu, Hindi, English, Cartoon, Other
+    val streamUrl: String,
+    val sourceName: String = ""
+)
+
+@Serializable
+data class SourceEntry(
+    val id: String,
+    val name: String,
+    val url: String,
+    val targetLanguage: String = "All", // All, Telugu, Hindi, English, Cartoon
+    val isLocal: Boolean = false
 )
 
 @Serializable
@@ -22,7 +32,7 @@ data class StreamingApp(
 
 @Serializable
 data class TvSourceConfig(
-    val playlistUrl: String = "",
+    val sources: List<SourceEntry> = emptyList(),
     val defaultCategory: String = "All",
-    val isConfigured: Boolean = false
+    val favouriteUrls: List<String> = emptyList()
 )
