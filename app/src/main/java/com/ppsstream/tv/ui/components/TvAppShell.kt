@@ -3,7 +3,9 @@ package com.ppsstream.tv.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -16,9 +18,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 
 enum class NavDestination(val label: String, val icon: ImageVector) {
@@ -38,10 +43,11 @@ fun TvAppShell(
 ) {
     val hoverSource = remember { MutableInteractionSource() }
     val isHovered by hoverSource.collectIsHoveredAsState()
-    var hasFocus by remember { mutableStateOf(false) }
+    var focusedItemIndex by remember { mutableStateOf<Int?>(null) }
 
-    val isExpanded = isHovered || hasFocus
+    val isExpanded = isHovered || focusedItemIndex != null
     val railWidth by animateDpAsState(targetValue = if (isExpanded) 196.dp else 64.dp, label = "railWidth")
+    val itemRequesters = remember { List(NavDestination.entries.size) { FocusRequester() } }
 
     Row(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (!isFullScreen) {
@@ -51,18 +57,45 @@ fun TvAppShell(
                     .fillMaxHeight()
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .hoverable(hoverSource)
-                    .onFocusChanged { hasFocus = it.hasFocus }
                     .padding(vertical = 16.dp, horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                NavDestination.entries.forEach { dest ->
+                NavDestination.entries.forEachIndexed { index, dest ->
                     val active = dest == selected
+                    var isFocused by remember { mutableStateOf(false) }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .focusRequester(itemRequesters[index])
+                            .onFocusChanged { state ->
+                                isFocused = state.isFocused
+                                if (state.isFocused) focusedItemIndex = index
+                                else if (focusedItemIndex == index) focusedItemIndex = null
+                            }
+                            .focusable()
+                            .border(
+                                width = if (isFocused) 2.dp else 0.dp,
+                                color = if (isFocused) Color(0xFF38BDF8) else Color.Transparent,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .background(
+                                when {
+                                    isFocused -> MaterialTheme.colorScheme.secondaryContainer
+                                    active -> MaterialTheme.colorScheme.primaryContainer
+                                    else -> Color.Transparent
+                                }
+                            )
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown &&
+                                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
+                                ) {
+                                    onSelect(dest)
+                                    true
+                                } else false
+                            }
                             .clickable { onSelect(dest) }
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -70,7 +103,7 @@ fun TvAppShell(
                         Icon(
                             imageVector = dest.icon,
                             contentDescription = dest.label,
-                            tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (active || isFocused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         AnimatedVisibility(visible = isExpanded) {
                             Row {
@@ -80,7 +113,7 @@ fun TvAppShell(
                                     maxLines = 1,
                                     softWrap = false,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    color = if (active || isFocused) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }

@@ -25,6 +25,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalConfiguration
@@ -49,6 +54,7 @@ import androidx.media3.ui.PlayerView
 import com.ppsstream.tv.model.Channel
 import com.ppsstream.tv.model.StreamingApp
 import com.ppsstream.tv.model.TvSourceConfig
+import com.ppsstream.tv.ui.components.FullScreenRemoteController
 import com.ppsstream.tv.ui.components.StreamingBrandBadge
 import kotlinx.coroutines.delay
 
@@ -263,6 +269,7 @@ fun LiveTvPanel(
     isFullScreen: Boolean,
     onToggleFullScreen: (Boolean) -> Unit,
     onOpenTvSettings: () -> Unit,
+    onRemoteControllerChanged: (FullScreenRemoteController?) -> Unit = {},
     statusMessage: String?
 ) {
     val context = LocalContext.current
@@ -401,9 +408,41 @@ fun LiveTvPanel(
         }
     }
 
+    val playPauseFocus = remember { FocusRequester() }
+    val shortViewFocus = remember { FocusRequester() }
+    val channelListFocus = remember { FocusRequester() }
+
+    LaunchedEffect(isFullScreen, showOverlayControls, activeChannel?.streamUrl) {
+        if (selectedNavSafeEffect(isFullScreen, showOverlayControls)) {
+            onRemoteControllerChanged(
+                FullScreenRemoteController(
+                    isFullScreen = isFullScreen,
+                    isOverlayVisible = showOverlayControls,
+                    showOverlay = { showOverlayControls = true },
+                    nextChannel = { nextChannel() },
+                    prevChannel = { prevChannel() },
+                    onBackPressed = {
+                        if (showOverlayControls) {
+                            showOverlayControls = false
+                        } else {
+                            onToggleFullScreen(false)
+                        }
+                    }
+                )
+            )
+        } else {
+            onRemoteControllerChanged(null)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { onRemoteControllerChanged(null) }
+    }
+
     LaunchedEffect(isFullScreen, showOverlayControls) {
         if (isFullScreen && showOverlayControls) {
-            delay(4000)
+            runCatching { playPauseFocus.requestFocus() }
+            delay(5000)
             showOverlayControls = false
         }
     }
@@ -554,7 +593,7 @@ fun LiveTvPanel(
                         }
                         IconButton(
                             onClick = { onToggleFullScreen(!isFullScreen) },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(38.dp).focusRequester(shortViewFocus).focusable()
                         ) {
                             Icon(
                                 imageVector = if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
@@ -658,6 +697,15 @@ fun LiveTvPanel(
                             }
                         },
                         modifier = Modifier
+                            .focusable()
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown &&
+                                    (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
+                                ) {
+                                    currentChannelUrl = ch.streamUrl
+                                    true
+                                } else false
+                            }
                             .clickable { currentChannelUrl = ch.streamUrl }
                             .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                     )
@@ -673,10 +721,17 @@ fun LiveTvPanel(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        if (isFullScreen) { showOverlayControls = !showOverlayControls; true } else false
+                        if (isFullScreen && !showOverlayControls) {
+                            showOverlayControls = true
+                            true
+                        } else false
                     }
-                    Key.DirectionUp -> { nextChannel(); true }
-                    Key.DirectionDown -> { prevChannel(); true }
+                    Key.DirectionUp -> {
+                        if (isFullScreen && !showOverlayControls) { nextChannel(); true } else false
+                    }
+                    Key.DirectionDown -> {
+                        if (isFullScreen && !showOverlayControls) { prevChannel(); true } else false
+                    }
                     Key.Zero, Key.One, Key.Two, Key.Three, Key.Four,
                     Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine -> {
                         val d = event.nativeKeyEvent.keyCode - android.view.KeyEvent.KEYCODE_0
@@ -784,6 +839,9 @@ fun LiveTvPanel(
         )
     }
 }
+
+
+private fun selectedNavSafeEffect(isFullScreen: Boolean, showOverlayControls: Boolean): Boolean = isFullScreen
 
 fun launchStreamingApp(context: Context, app: StreamingApp) {
     val pm = context.packageManager

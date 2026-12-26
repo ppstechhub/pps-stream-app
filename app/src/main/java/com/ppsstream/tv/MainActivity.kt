@@ -1,12 +1,14 @@
 package com.ppsstream.tv
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,18 +22,64 @@ import com.ppsstream.tv.ui.screens.*
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var fullScreenController: FullScreenRemoteController? = null
+
+    fun registerFullScreenController(controller: FullScreenRemoteController?) {
+        fullScreenController = controller
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val ctrl = fullScreenController
+        if (ctrl != null && ctrl.isFullScreen) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_BACK -> {
+                    ctrl.onBackPressed()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (!ctrl.isOverlayVisible) {
+                        ctrl.showOverlay()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (!ctrl.isOverlayVisible) {
+                        ctrl.nextChannel()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (!ctrl.isOverlayVisible) {
+                        ctrl.prevChannel()
+                        return true
+                    }
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                PpsStreamApp()
+                PpsStreamApp(onRegisterController = { registerFullScreenController(it) })
             }
         }
     }
 }
 
+data class FullScreenRemoteController(
+    val isFullScreen: Boolean,
+    val isOverlayVisible: Boolean,
+    val showOverlay: () -> Unit,
+    val nextChannel: () -> Unit,
+    val prevChannel: () -> Unit,
+    val onBackPressed: () -> Unit
+)
+
 @Composable
-private fun PpsStreamApp() {
+private fun PpsStreamApp(onRegisterController: (FullScreenRemoteController?) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { AppRepository(context.applicationContext) }
@@ -50,10 +98,20 @@ private fun PpsStreamApp() {
 
     var showTvSettings by remember { mutableStateOf(false) }
     var showAddApp by remember { mutableStateOf(false) }
+    var remoteController by remember { mutableStateOf<FullScreenRemoteController?>(null) }
     var isScanningStreams by remember { mutableStateOf(false) }
     var pendingLocalName by remember { mutableStateOf("Local Playlist") }
     var pendingLocalLang by remember { mutableStateOf("All") }
     var pendingLocalUa by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(remoteController) {
+        onRegisterController(remoteController)
+        onDispose { onRegisterController(null) }
+    }
+
+    BackHandler(enabled = selectedNav == NavDestination.LIVE_TV && isFullScreen) {
+        remoteController?.onBackPressed() ?: run { isFullScreen = false }
+    }
 
     LaunchedEffect(sourceConfig.sources) {
         if (sourceConfig.sources.isNotEmpty()) {
@@ -138,6 +196,7 @@ private fun PpsStreamApp() {
                 isFullScreen = isFullScreen,
                 onToggleFullScreen = { isFullScreen = it },
                 onOpenTvSettings = { showTvSettings = true },
+                onRemoteControllerChanged = { remoteController = it },
                 statusMessage = statusMessage
             )
 
