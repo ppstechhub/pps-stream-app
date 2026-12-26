@@ -12,7 +12,8 @@ data class Channel(
     val number: Int,
     val name: String,
     val logoUrl: String?,
-    val group: String,      // Strict canonical category: Telugu, Hindi, English, Kids, Sports, News, Movies, Infotainment, Documentary, Other
+    val group: String,         // Dynamic category from playlist metadata
+    val language: String,      // Strict normalized language from metadata (Telugu, Hindi, English, etc.)
     val streamUrl: String,
     val sourceName: String = "",
     val userAgent: String? = null,
@@ -20,11 +21,18 @@ data class Channel(
 )
 
 @Serializable
+data class CustomWatchlist(
+    val id: String,
+    val name: String,
+    val channelUrls: List<String> = emptyList()
+)
+
+@Serializable
 data class SourceEntry(
     val id: String,
     val name: String,
     val url: String,
-    val targetLanguage: String = "Auto", // Auto, Telugu, Hindi, English, Kids, Sports, News, Movies, Infotainment, Documentary, All
+    val targetLanguage: String = "Auto",
     val isLocal: Boolean = false,
     val userAgent: String? = null
 )
@@ -44,5 +52,6 @@ data class TvSourceConfig(
     val sources: List<SourceEntry> = emptyList(),
     val defaultCategory: String = "All",
     val favouriteUrls: List<String> = emptyList(),
-    val deadStreamUrls: List<String> = emptyList()
+    val deadStreamUrls: List<String> = emptyList(),
+    val customWatchlists: List<CustomWatchlist> = emptyList()
 )

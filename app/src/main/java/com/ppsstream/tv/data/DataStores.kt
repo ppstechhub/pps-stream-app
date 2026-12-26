@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ppsstream.tv.model.Channel
+import com.ppsstream.tv.model.CustomWatchlist
 import com.ppsstream.tv.model.SourceEntry
 import com.ppsstream.tv.model.StreamingApp
 import com.ppsstream.tv.model.StreamHealth
@@ -36,6 +37,7 @@ class AppRepository(private val context: Context) {
     private val defaultCatKey = stringPreferencesKey("default_category")
     private val favsKey = stringPreferencesKey("favourite_urls_json")
     private val deadKey = stringPreferencesKey("dead_stream_urls_json")
+    private val watchlistsKey = stringPreferencesKey("custom_watchlists_json")
 
     private val cacheDir: File
         get() = File(context.filesDir, "source_cache").apply { mkdirs() }
@@ -58,7 +60,8 @@ class AppRepository(private val context: Context) {
             sources = decodeList<SourceEntry>(prefs[sourcesKey]),
             defaultCategory = prefs[defaultCatKey] ?: "All",
             favouriteUrls = decodeList<String>(prefs[favsKey]),
-            deadStreamUrls = decodeList<String>(prefs[deadKey])
+            deadStreamUrls = decodeList<String>(prefs[deadKey]),
+            customWatchlists = decodeList<CustomWatchlist>(prefs[watchlistsKey])
         )
     }
 
@@ -186,15 +189,28 @@ class AppRepository(private val context: Context) {
     private fun probeUrl(streamUrl: String, userAgent: String? = null): Boolean {
         return runCatching {
             val conn = (URL(streamUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 3500
-                readTimeout = 3500
+                instanceFollowRedirects = true
+                connectTimeout = 4000
+                readTimeout = 4000
                 requestMethod = "GET"
-                setRequestProperty("Range", "bytes=0-1024")
-                userAgent?.takeIf { it.isNotBlank() }?.let { setRequestProperty("User-Agent", it) }
+                setRequestProperty("User-Agent", userAgent?.takeIf { it.isNotBlank() } ?: "VLC/3.0.20")
             }
             val code = conn.responseCode
+            if (code !in 200..299 && code != 206) {
+                conn.disconnect()
+                return@runCatching false
+            }
+            val preview = conn.inputStream.bufferedReader().use { r ->
+                val buf = CharArray(256)
+                val n = r.read(buf)
+                if (n > 0) String(buf, 0, n) else ""
+            }
             conn.disconnect()
-            code in 200..299 || code == 206
+            if (streamUrl.contains(".m3u8", ignoreCase = true)) {
+                preview.contains("#EXTM3U", ignoreCase = true)
+            } else {
+                preview.isNotEmpty()
+            }
         }.getOrDefault(false)
     }
 
@@ -203,6 +219,40 @@ class AppRepository(private val context: Context) {
             val current = decodeList<String>(prefs[deadKey]).toMutableSet()
             current.add(streamUrl)
             prefs[deadKey] = json.encodeToString(current.toList())
+        }
+    }
+
+
+    suspend fun createWatchlist(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        context.appDataStore.edit { prefs ->
+            val current = decodeList<CustomWatchlist>(prefs[watchlistsKey]).toMutableList()
+            if (current.none { it.name.equals(clean, ignoreCase = true) }) {
+                current.add(CustomWatchlist(id = UUID.randomUUID().toString(), name = clean))
+                prefs[watchlistsKey] = json.encodeToString(current)
+            }
+        }
+    }
+
+    suspend fun deleteWatchlist(watchlistId: String) {
+        context.appDataStore.edit { prefs ->
+            val updated = decodeList<CustomWatchlist>(prefs[watchlistsKey]).filterNot { it.id == watchlistId }
+            prefs[watchlistsKey] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun toggleChannelInWatchlist(watchlistId: String, streamUrl: String) {
+        context.appDataStore.edit { prefs ->
+            val updated = decodeList<CustomWatchlist>(prefs[watchlistsKey]).map { wl ->
+                if (wl.id != watchlistId) wl
+                else {
+                    val set = wl.channelUrls.toMutableSet()
+                    if (!set.add(streamUrl)) set.remove(streamUrl)
+                    wl.copy(channelUrls = set.toList())
+                }
+            }
+            prefs[watchlistsKey] = json.encodeToString(updated)
         }
     }
 

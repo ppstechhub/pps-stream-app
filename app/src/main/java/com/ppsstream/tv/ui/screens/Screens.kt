@@ -37,6 +37,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import com.ppsstream.tv.model.CustomWatchlist
 import com.ppsstream.tv.model.StreamHealth
 import com.ppsstream.tv.parser.M3uParser
 import androidx.media3.common.Player
@@ -248,6 +249,9 @@ fun LiveTvPanel(
     channels: List<Channel>,
     favouriteUrls: List<String>,
     deadStreamUrls: List<String>,
+    customWatchlists: List<CustomWatchlist>,
+    onCreateWatchlist: (String) -> Unit,
+    onToggleChannelInWatchlist: (watchlistId: String, streamUrl: String) -> Unit,
     selectedCategory: String,
     onSelectCategory: (String) -> Unit,
     lastPlayingStreamUrl: String?,
@@ -265,18 +269,25 @@ fun LiveTvPanel(
     val activity = context as? Activity
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    val categories = remember(channels, favouriteUrls) {
-        M3uParser.buildDynamicCategories(channels, favouriteUrls)
+    val categories = remember(channels, customWatchlists) {
+        M3uParser.buildDynamicCategories(channels, customWatchlists)
     }
     var listSearchQuery by remember(selectedCategory) { mutableStateOf("") }
-    var hideOffline by remember { mutableStateOf(false) }
+    var hideOffline by remember { mutableStateOf(true) } // Default to hiding dead streams
     var onlyOffline by remember { mutableStateOf(false) }
+    var showNewWatchlistDialog by remember { mutableStateOf(false) }
+    var channelForWatchlist by remember { mutableStateOf<Channel?>(null) }
 
-    val filtered = remember(channels, selectedCategory, favouriteUrls, deadStreamUrls, listSearchQuery, hideOffline, onlyOffline) {
-        val base = when (selectedCategory) {
-            "All" -> channels
-            "Favourite" -> channels.filter { it.streamUrl in favouriteUrls }
-            else -> channels.filter { it.group.equals(selectedCategory, ignoreCase = true) }
+    val filtered = remember(channels, selectedCategory, favouriteUrls, deadStreamUrls, customWatchlists, listSearchQuery, hideOffline, onlyOffline) {
+        val matchedWatchlist = customWatchlists.firstOrNull { it.name.equals(selectedCategory, ignoreCase = true) }
+        val base = when {
+            selectedCategory == "All" -> channels
+            selectedCategory == "Favourite" -> channels.filter { it.streamUrl in favouriteUrls }
+            matchedWatchlist != null -> channels.filter { it.streamUrl in matchedWatchlist.channelUrls }
+            else -> channels.filter {
+                it.language.equals(selectedCategory, ignoreCase = true) ||
+                it.group.equals(selectedCategory, ignoreCase = true)
+            }
         }
         val healthFiltered = when {
             onlyOffline -> base.filter { it.health == StreamHealth.OFFLINE || it.streamUrl in deadStreamUrls }
@@ -578,6 +589,9 @@ fun LiveTvPanel(
                         )
                     }
                 }
+                IconButton(onClick = { showNewWatchlistDialog = true }) {
+                    Icon(Icons.Default.PlaylistAdd, contentDescription = "New Watchlist")
+                }
                 IconButton(onClick = onOpenTvSettings) {
                     Icon(Icons.Default.SettingsInputComponent, contentDescription = "TV Settings")
                 }
@@ -625,15 +639,22 @@ fun LiveTvPanel(
                             )
                         },
                         supportingContent = {
-                            Text(ch.group, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                            Text("${ch.language} • ${ch.group}", maxLines = 1, style = MaterialTheme.typography.labelSmall)
                         },
                         trailingContent = {
-                            IconButton(onClick = { onToggleFavourite(ch.streamUrl) }) {
-                                Icon(
-                                    imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = "Favourite",
-                                    tint = if (isFav) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (customWatchlists.isNotEmpty()) {
+                                    IconButton(onClick = { channelForWatchlist = ch }) {
+                                        Icon(Icons.Default.PlaylistAddCheck, contentDescription = "Add to Watchlist")
+                                    }
+                                }
+                                IconButton(onClick = { onToggleFavourite(ch.streamUrl) }) {
+                                    Icon(
+                                        imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        contentDescription = "Favourite",
+                                        tint = if (isFav) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         },
                         modifier = Modifier
@@ -703,6 +724,64 @@ fun LiveTvPanel(
                 Text("CH $numberBuffer", color = Color.White, modifier = Modifier.padding(12.dp))
             }
         }
+    }
+
+    if (showNewWatchlistDialog) {
+        var newName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showNewWatchlistDialog = false },
+            title = { Text("Create Watchlist") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Watchlist Name") },
+                    placeholder = { Text("e.g., Telugu News") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = newName.trim()
+                        if (trimmed.isNotEmpty()) {
+                            onCreateWatchlist(trimmed)
+                            onSelectCategory(trimmed)
+                        }
+                        showNewWatchlistDialog = false
+                    },
+                    enabled = newName.isNotBlank()
+                ) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewWatchlistDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    channelForWatchlist?.let { targetCh ->
+        AlertDialog(
+            onDismissRequest = { channelForWatchlist = null },
+            title = { Text("Add to Watchlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(targetCh.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    customWatchlists.forEach { wl ->
+                        val added = targetCh.streamUrl in wl.channelUrls
+                        FilterChip(
+                            selected = added,
+                            onClick = { onToggleChannelInWatchlist(wl.id, targetCh.streamUrl) },
+                            label = { Text(wl.name) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { channelForWatchlist = null }) { Text("Done") }
+            }
+        )
     }
 }
 

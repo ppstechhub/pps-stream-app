@@ -14,20 +14,19 @@
                 android:startY="0"
                 android:type="linear">
                 <item android:color="#0F172A" android:offset="0" />
-                <item android:color="#1E293B" android:offset="0.5" />
-                <item android:color="#0B3B5E" android:offset="1" />
+                <item android:color="#312E81" android:offset="0.5" />
+                <item android:color="#0E7490" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Subtle radial glow -->
-    <path android:pathData="M54,14 A40,40 0 1,1 53.9,14 Z">
+    <path android:pathData="M54,10 A44,44 0 1,1 53.9,10 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:centerX="54"
                 android:centerY="48"
-                android:gradientRadius="42"
+                android:gradientRadius="44"
                 android:type="radial">
-                <item android:color="#3338BDF8" android:offset="0" />
+                <item android:color="#6638BDF8" android:offset="0" />
                 <item android:color="#0038BDF8" android:offset="1" />
             </gradient>
         </aapt:attr>

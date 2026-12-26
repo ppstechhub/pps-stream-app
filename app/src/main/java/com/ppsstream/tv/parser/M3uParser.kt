@@ -1,76 +1,43 @@
 package com.ppsstream.tv.parser
 
 import com.ppsstream.tv.model.Channel
+import com.ppsstream.tv.model.CustomWatchlist
 
 object M3uParser {
 
-    val CANONICAL_CATEGORIES = listOf(
-        "Telugu",
-        "Hindi",
-        "English",
-        "Kids",
-        "Sports",
-        "News",
-        "Movies",
-        "Infotainment",
-        "Documentary",
-        "Other"
-    )
-
     private val teluguScriptRegex = Regex("[\u0C00-\u0C7F]")
     private val hindiScriptRegex = Regex("[\u0900-\u097F]")
+    private val tamilScriptRegex = Regex("[\u0B80-\u0BFF]")
+    private val kannadaScriptRegex = Regex("[\u0C80-\u0CFF]")
+    private val malayalamScriptRegex = Regex("[\u0D00-\u0D7F]")
 
-    private val teluguKeywords = listOf(
-        "telugu", "tollywood", "andhra", "telangana",
-        "gemini tv", "maa tv", "star maa", "etv telugu", "etv plus", "etv cinema", "etv life", "etv abhiruchi",
-        "zee telugu", "tv9 telugu", "ntv telugu", "sakshi tv", "v6 news", "10tv", "hmtv", "cvr news", "raj news telugu",
-        "vanitha tv", "bhakti tv", "svbc", "t news", "mahaa news", "studio n"
+    // Well-known Telugu channels (especially News & Entertainment) whose names may NOT contain the word "Telugu"
+    private val knownTeluguChannelRegex = Regex(
+        """\b(tv9 telugu|tv5 news|tv5|ntv|v6 news|v6|10tv|hmtv|sakshi|abn andhra jyothy|abn andhrajyothy|andhra jyothy|""" +
+        """t news|t-news|mahaa news|cvr news|cvr health|cvr om|raj news telugu|raj musix telugu|studio n|big tv|prime9 news|""" +
+        """etv|etv plus|etv cinema|etv life|etv abhiruchi|etv andhra|etv telangana|""" +
+        """gemini tv|gemini movies|gemini music|gemini comedy|gemini life|""" +
+        """star maa|maa tv|maa movies|maa gold|maa music|zee telugu|zee cinemalu|""" +
+        """bhakti tv|svbc|hindu dharmam|subhavaartha|aradhana|divyavani|vanitha tv|6tv|99tv|i news|inews|""" +
+        """mango news|bharat today|tolivelugu|rtv|ap24x7|ap 24x7|dd yadagiri|dd saptagiri|kushi tv)\b""",
+        RegexOption.IGNORE_CASE
     )
 
-    private val hindiKeywords = listOf(
-        "hindi", "bollywood", "bharat", "hindustan", "hin;",
-        "aaj tak", "ndtv india", "india tv", "zee news", "republic bharat", "news18 india", "abp news",
-        "dd national", "dd news", "dd bharati", "dd kisan", "sony pal", "sony sab", "colors tv", "star plus",
-        "zee tv", "dangal", "b4u", "mastiii", "9xm", "sanskar", "aastha"
+    // Non-Telugu regional/language signals to strictly reject from Telugu when metadata is ambiguous
+    private val nonTeluguRegex = Regex(
+        """\b(tamil|malayalam|kannada|bengali|bangla|marathi|gujarati|punjabi|odia|oriya|assamese|urdu|bhojpuri|hindi|""" +
+        """sun tv|vijay tv|kalaignar|jaya tv|polimer|puthiya thalaimurai|thanthi|asianet|mazhavil|surya tv|""" +
+        """udaya|suvarna|kasturi|public tv|tv9 kannada|tv9 marathi|tv9 gujarati|tv9 bangla|tv9 bharatvarsh|""" +
+        """abp ananda|abp majha|abp asmita|abp sanjha|abp news|aaj tak|ndtv india|zee news|republic bharat)\b""",
+        RegexOption.IGNORE_CASE
     )
 
-    private val englishKeywords = listOf(
-        "english", "eng;", "bbc", "cnn", "cnbc", "wion", "sky news", "france 24",
-        "aljazeera", "al jazeera", "euronews", "bloomberg", "abc news", "cbs news", "nbc", "fox news",
-        "ndtv 24x7", "india today", "times now", "republic world", "mirror now"
-    )
-
-    private val kidsKeywords = listOf(
-        "kids", "cartoon", "children", "junior", "animation", "anime", "toons",
-        "nick", "nickelodeon", "pogo", "disney", "cartoon network", "hungama",
-        "chutti", "kushi", "etv bal bharat", "sonic", "discovery kids", "cbeebies", "baby tv"
-    )
-
-    private val sportsKeywords = listOf(
-        "sport", "sports", "espn", "star sports", "sony ten", "sony sports", "cricket",
-        "football", "soccer", "tennis", "wwe", "ufc", "f1", "formula 1", "dd sports", "eurosport"
-    )
-
-    private val newsKeywords = listOf(
-        "news", "samachar", "headlines", "breaking", "live tv news", "tv9", "ntv", "abp",
-        "aaj tak", "ndtv", "republic", "bbc", "cnn", "wion", "sakshi", "v6", "10tv", "hmtv", "dd news"
-    )
-
-    private val moviesKeywords = listOf(
-        "movie", "movies", "cinema", "films", "box office", "hd movies", "action",
-        "sony max", "star gold", "zee cinema", "etv cinema", "gemini movies", "maa movies", "movies now", "mnx"
-    )
-
-    private val infotainmentKeywords = listOf(
-        "infotainment", "lifestyle", "food", "cook", "travel", "fashion", "culture",
-        "discovery", "nat geo", "national geographic", "animal planet", "tlc", "history tv", "etv life", "etv abhiruchi"
-    )
-
-    private val documentaryKeywords = listOf(
-        "documentary", "docu", "history", "science", "nature", "wildlife", "biography", "archive", "curiosity"
-    )
-
-    fun parse(content: String, targetLanguage: String = "Auto", sourceName: String = "", userAgent: String? = null): List<Channel> {
+    fun parse(
+        content: String,
+        targetLanguage: String = "Auto",
+        sourceName: String = "",
+        userAgent: String? = null
+    ): List<Channel> {
         val result = mutableListOf<Channel>()
         val lines = content.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -78,29 +45,38 @@ object M3uParser {
         var logo: String? = null
         var rawGroup = ""
         var rawLang = ""
+        var tvgId = ""
+        var tvgCountry = ""
 
         for (line in lines) {
             if (line.startsWith("#EXTINF:")) {
                 name = line.substringAfterLast(",").trim()
-                logo = Regex("""tvg-logo="([^"]*)"""", RegexOption.IGNORE_CASE)
-                    .find(line)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
-                rawGroup = Regex("""group-title="([^"]*)"""", RegexOption.IGNORE_CASE)
-                    .find(line)?.groupValues?.getOrNull(1).orEmpty()
-                rawLang = Regex("""tvg-language="([^"]*)"""", RegexOption.IGNORE_CASE)
-                    .find(line)?.groupValues?.getOrNull(1).orEmpty()
+                logo = extractAttr(line, "tvg-logo")
+                rawGroup = extractAttr(line, "group-title").orEmpty()
+                rawLang = extractAttr(line, "tvg-language").orEmpty()
+                tvgId = extractAttr(line, "tvg-id").orEmpty()
+                tvgCountry = extractAttr(line, "tvg-country").orEmpty()
             } else if (!line.startsWith("#") && (line.startsWith("http://") || line.startsWith("https://"))) {
-                val canonical = classifyStrictly(
-                    name = name,
-                    group = rawGroup,
-                    languageTag = rawLang,
-                    forcedCategory = targetLanguage
-                )
+                val forced = targetLanguage.trim()
+                val detectedLang = if (forced.isNotBlank() && !forced.equals("Auto", true) && !forced.equals("All", true)) {
+                    forced
+                } else {
+                    detectStrictLanguage(name, rawGroup, rawLang, tvgId, tvgCountry)
+                }
+
+                val dynamicGroup = if (forced.isNotBlank() && !forced.equals("Auto", true) && !forced.equals("All", true)) {
+                    forced
+                } else {
+                    resolveDynamicCategory(rawGroup, detectedLang, name)
+                }
+
                 result.add(
                     Channel(
                         number = 0,
                         name = name.ifBlank { "Unnamed Channel" },
                         logoUrl = logo,
-                        group = canonical,
+                        group = dynamicGroup,
+                        language = detectedLang,
                         streamUrl = line,
                         sourceName = sourceName,
                         userAgent = userAgent
@@ -110,106 +86,118 @@ object M3uParser {
                 logo = null
                 rawGroup = ""
                 rawLang = ""
+                tvgId = ""
+                tvgCountry = ""
             }
         }
         return result
     }
 
-    fun classifyStrictly(
+    private fun extractAttr(line: String, attr: String): String? {
+        return Regex("""$attr="([^"]*)"""", RegexOption.IGNORE_CASE)
+            .find(line)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun detectStrictLanguage(
         name: String,
-        group: String,
-        languageTag: String,
-        forcedCategory: String = "Auto"
+        rawGroup: String,
+        rawLang: String,
+        tvgId: String,
+        tvgCountry: String
     ): String {
-        val normalizedForced = normalizeCategoryName(forcedCategory)
-        if (normalizedForced != null && forcedCategory != "Auto" && forcedCategory != "All") {
-            return normalizedForced
+        val langLower = rawLang.lowercase()
+        val idLower = tvgId.lowercase()
+        val groupLower = rawGroup.lowercase()
+        val nameLower = name.lowercase()
+        val metaAll = "$langLower $groupLower $idLower"
+
+        // 1. Explicit Unicode script check
+        if (teluguScriptRegex.containsMatchIn(name) || teluguScriptRegex.containsMatchIn(rawGroup)) return "Telugu"
+        if (hindiScriptRegex.containsMatchIn(name) || hindiScriptRegex.containsMatchIn(rawGroup)) return "Hindi"
+        if (tamilScriptRegex.containsMatchIn(name) || tamilScriptRegex.containsMatchIn(rawGroup)) return "Tamil"
+        if (kannadaScriptRegex.containsMatchIn(name) || kannadaScriptRegex.containsMatchIn(rawGroup)) return "Kannada"
+        if (malayalamScriptRegex.containsMatchIn(name) || malayalamScriptRegex.containsMatchIn(rawGroup)) return "Malayalam"
+
+        // 2. Strict tvg-language metadata check (highest authority for iptv-org & master playlists)
+        if (langLower.isNotBlank()) {
+            val langTokens = langLower.split(";", ",", "/").map { it.trim() }
+            if (langTokens.any { it == "tel" || it == "te" || it == "telugu" }) return "Telugu"
+            if (langTokens.any { it == "hin" || it == "hi" || it == "hindi" }) return "Hindi"
+            if (langTokens.any { it == "eng" || it == "en" || it == "english" }) return "English"
+            if (langTokens.any { it == "tam" || it == "ta" || it == "tamil" }) return "Tamil"
+            if (langTokens.any { it == "kan" || it == "kn" || it == "kannada" }) return "Kannada"
+            if (langTokens.any { it == "mal" || it == "ml" || it == "malayalam" }) return "Malayalam"
+            return langTokens.first().replaceFirstChar { it.uppercase() }
         }
 
-        val n = name.lowercase()
-        val g = group.lowercase()
-        val l = languageTag.lowercase()
-        val combined = "$n $g $l"
-
-        if (teluguScriptRegex.containsMatchIn(name) || teluguScriptRegex.containsMatchIn(group)) {
+        // 3. Explicit language in tvg-id (e.g., ETVTelugu.in, TV9Telugu.in, StarMaa.in) or group-title
+        if (metaAll.contains("telugu") || idLower.contains(".te.") || Regex("""\b(tel|te)\b""").containsMatchIn(groupLower)) {
             return "Telugu"
         }
-        if (hindiScriptRegex.containsMatchIn(name) || hindiScriptRegex.containsMatchIn(group)) {
-            return "Hindi"
+
+        // 4. Reject explicit non-Telugu channels before matching known Telugu names (prevents TV9 Kannada / TV9 Marathi leaking!)
+        if (nonTeluguRegex.containsMatchIn(nameLower) || nonTeluguRegex.containsMatchIn(groupLower)) {
+            return when {
+                metaAll.contains("hindi") || nameLower.contains("hindi") -> "Hindi"
+                metaAll.contains("tamil") || nameLower.contains("tamil") -> "Tamil"
+                metaAll.contains("kannada") || nameLower.contains("kannada") -> "Kannada"
+                metaAll.contains("malayalam") || nameLower.contains("malayalam") -> "Malayalam"
+                else -> "Other"
+            }
         }
 
-        val tagCategory = normalizeCategoryName(group) ?: normalizeCategoryName(languageTag)
-        if (tagCategory != null) {
-            return tagCategory
-        }
-
-        if (containsAnyToken(combined, teluguKeywords) || hasWord(combined, "te") || hasWord(combined, "tel")) {
+        // 5. Known Telugu channels (captures Telugu News & Entertainment without "Telugu" in name)
+        if (knownTeluguChannelRegex.containsMatchIn(nameLower)) {
             return "Telugu"
         }
-        if (containsAnyToken(combined, kidsKeywords)) {
-            return "Kids"
-        }
-        if (containsAnyToken(combined, sportsKeywords)) {
-            return "Sports"
-        }
-        if (containsAnyToken(combined, documentaryKeywords)) {
-            return "Documentary"
-        }
-        if (containsAnyToken(combined, infotainmentKeywords)) {
-            return "Infotainment"
-        }
-        if (containsAnyToken(combined, moviesKeywords)) {
-            return "Movies"
-        }
-        if (containsAnyToken(combined, hindiKeywords) || hasWord(combined, "hi") || hasWord(combined, "hin")) {
-            return "Hindi"
-        }
-        if (containsAnyToken(combined, englishKeywords) || hasWord(combined, "en") || hasWord(combined, "eng")) {
-            return "English"
-        }
-        if (containsAnyToken(combined, newsKeywords)) {
-            return "News"
-        }
+
+        // 6. Fallback explicit language words
+        if (metaAll.contains("hindi") || nameLower.contains("hindi")) return "Hindi"
+        if (metaAll.contains("english") || nameLower.contains("english")) return "English"
 
         return "Other"
     }
 
-    fun normalizeCategoryName(raw: String): String? {
-        val clean = raw.trim().lowercase()
-        return when {
-            clean.isEmpty() || clean == "all" || clean == "auto" -> null
-            clean.contains("telugu") -> "Telugu"
-            clean.contains("hindi") -> "Hindi"
-            clean.contains("english") -> "English"
-            clean.contains("kids") || clean.contains("cartoon") || clean.contains("children") -> "Kids"
-            clean.contains("sport") -> "Sports"
-            clean.contains("news") -> "News"
-            clean.contains("movie") || clean.contains("cinema") || clean.contains("film") -> "Movies"
-            clean.contains("infotainment") || clean.contains("lifestyle") -> "Infotainment"
-            clean.contains("documentary") || clean.contains("docu") -> "Documentary"
-            else -> null
+    private fun resolveDynamicCategory(rawGroup: String, detectedLang: String, name: String): String {
+        val cleaned = rawGroup.split(";", "|").firstOrNull()?.trim().orEmpty()
+        if (cleaned.isNotBlank() && !cleaned.equals("Undefined", true) && !cleaned.equals("General", true)) {
+            return cleaned.replaceFirstChar { it.uppercase() }
         }
+        return if (detectedLang != "Other") detectedLang else "Other"
     }
 
-    private fun containsAnyToken(text: String, tokens: List<String>): Boolean {
-        return tokens.any { token -> text.contains(token) }
-    }
+    /**
+     * Purely dynamic category tabs derived from the loaded .m3u metadata + user-created custom watchlists.
+     * Zero hardcoded static category list except "All" and "Favourite".
+     */
+    fun buildDynamicCategories(channels: List<Channel>, customWatchlists: List<CustomWatchlist>): List<String> {
+        val dynamic = LinkedHashSet<String>()
+        dynamic.add("All")
+        dynamic.add("Favourite")
 
-    private fun hasWord(text: String, word: String): Boolean {
-        return Regex("(^|[^a-z0-9])${Regex.escape(word)}([^a-z0-9]|$)").containsMatchIn(text)
-    }
-
-    fun buildDynamicCategories(channels: List<Channel>, favouriteUrls: List<String>): List<String> {
-        val present = channels.map { normalizeCategoryName(it.group) ?: it.group.trim().ifBlank { "Other" } }.toSet()
-        val ordered = mutableListOf("All", "Favourite")
-        for (cat in CANONICAL_CATEGORIES) {
-            if (cat in present || cat in listOf("Telugu", "Hindi", "English", "Kids", "Sports", "News", "Movies", "Infotainment", "Documentary")) {
-                if (cat !in ordered) ordered.add(cat)
-            }
+        // User-created custom watchlists
+        customWatchlists.forEach { wl ->
+            if (wl.name.isNotBlank()) dynamic.add(wl.name.trim())
         }
-        val extra = present.filterNot { it in ordered }.sorted()
-        ordered.addAll(extra)
-        return ordered
+
+        // Languages actually present in channel metadata
+        val langs = channels.map { it.language.trim() }
+            .filter { it.isNotBlank() && !it.equals("Other", true) }
+            .distinct()
+            .sorted()
+        dynamic.addAll(langs)
+
+        // Groups/categories actually present in channel metadata
+        val groups = channels.map { it.group.trim() }
+            .filter { it.isNotBlank() && !it.equals("Other", true) }
+            .distinct()
+            .sorted()
+        dynamic.addAll(groups)
+
+        if (channels.any { it.group.equals("Other", true) || it.language.equals("Other", true) }) {
+            dynamic.add("Other")
+        }
+        return dynamic.toList()
     }
 
     fun mergeAndSort(allChannels: List<Channel>): List<Channel> {
