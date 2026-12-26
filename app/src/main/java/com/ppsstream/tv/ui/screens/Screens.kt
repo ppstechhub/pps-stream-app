@@ -1133,15 +1133,16 @@ fun LiveTvPanel(
                                         sizeDp = 34
                                     )
                                 }
-                                if (customWatchlists.isNotEmpty()) {
-                                    TvControlButton(
-                                        onClick = { channelForWatchlist = ch },
-                                        contentDescription = "Add to Watchlist",
-                                        icon = Icons.Default.PlaylistAddCheck,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        sizeDp = 34
-                                    )
-                                }
+                                TvControlButton(
+                                    onClick = {
+                                        if (customWatchlists.isEmpty()) showNewWatchlistDialog = true
+                                        else channelForWatchlist = ch
+                                    },
+                                    contentDescription = "Add to Watchlist",
+                                    icon = Icons.Default.PlaylistAddCheck,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    sizeDp = 34
+                                )
                                 TvControlButton(
                                     onClick = { onToggleFavourite(ch.streamUrl) },
                                     contentDescription = "Favourite",

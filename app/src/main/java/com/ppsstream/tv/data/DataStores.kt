@@ -33,13 +33,26 @@ class AppRepository(private val context: Context) {
 
     companion object {
         const val DEFAULT_IPTV_ORG_ID = "default_iptv_org_master"
-        val defaultMasterSource = SourceEntry(
-            id = DEFAULT_IPTV_ORG_ID,
-            name = "IPTV-Org Master",
-            url = "https://iptv-org.github.io/iptv/index.m3u",
-            targetLanguage = "All",
+        private const val DEFAULT_SOURCE_PROPS_ASSET = "default_sources.properties"
+    }
+
+    private fun loadDefaultMasterSource(): SourceEntry {
+        val props = java.util.Properties()
+        runCatching {
+            context.assets.open(DEFAULT_SOURCE_PROPS_ASSET).use { props.load(it) }
+        }
+        val id = props.getProperty("default.source.id", DEFAULT_IPTV_ORG_ID).trim().ifBlank { DEFAULT_IPTV_ORG_ID }
+        val name = props.getProperty("default.source.name", "IPTV-Org Master").trim().ifBlank { "IPTV-Org Master" }
+        val url = props.getProperty("default.source.url", "https://iptv-org.github.io/iptv/index.m3u").trim()
+        val lang = props.getProperty("default.source.target_language", "All").trim().ifBlank { "All" }
+        val ua = props.getProperty("default.source.user_agent", "VLC/3.0.20 LibVLC/3.0.20").trim().ifBlank { null }
+        return SourceEntry(
+            id = id,
+            name = name,
+            url = url,
+            targetLanguage = lang,
             isLocal = false,
-            userAgent = "VLC/3.0.20 LibVLC/3.0.20",
+            userAgent = ua,
             isDefault = true
         )
     }
@@ -55,6 +68,7 @@ class AppRepository(private val context: Context) {
     private val watchlistsKey = stringPreferencesKey("custom_watchlists_json")
     private val watchlistOrderKey = stringPreferencesKey("watchlist_order_json")
     private val deletedDefaultsKey = stringPreferencesKey("deleted_default_source_ids_json")
+    private val manualChannelsKey = stringPreferencesKey("manual_channels_json")
 
     private val cacheDir: File
         get() = File(context.filesDir, "source_cache").apply { mkdirs() }
@@ -76,8 +90,9 @@ class AppRepository(private val context: Context) {
         val deletedDefaults = decodeList<String>(prefs[deletedDefaultsKey]).toSet()
         val storedSources = decodeList<SourceEntry>(prefs[sourcesKey])
         val effectiveSources = buildList {
-            if (DEFAULT_IPTV_ORG_ID !in deletedDefaults && storedSources.none { it.id == DEFAULT_IPTV_ORG_ID || it.url == defaultMasterSource.url }) {
-                add(defaultMasterSource)
+            val defaultMaster = loadDefaultMasterSource()
+            if (defaultMaster.url.isNotBlank() && DEFAULT_IPTV_ORG_ID !in deletedDefaults && storedSources.none { it.id == DEFAULT_IPTV_ORG_ID || it.url == defaultMaster.url }) {
+                add(defaultMaster)
             }
             addAll(storedSources)
         }
@@ -182,7 +197,47 @@ class AppRepository(private val context: Context) {
                 merged.addAll(M3uParser.parse(file.readText(), src.targetLanguage, src.name, src.userAgent))
             }
         }
-        Pair(M3uParser.mergeAndSort(merged), successCount)
+        val manual = loadManualChannels()
+        Pair(M3uParser.mergeAndSort(merged + manual), successCount)
+    }
+
+
+    suspend fun addManualChannelToWatchlist(name: String, streamUrl: String, watchlistId: String?, userAgent: String? = null) {
+        val cleanName = name.trim().ifBlank { "Custom Channel" }
+        val cleanUrl = streamUrl.trim()
+        if (cleanUrl.isEmpty()) return
+        val newCh = Channel(
+            number = 0,
+            name = cleanName,
+            logoUrl = null,
+            group = "Custom",
+            language = "Custom",
+            streamUrl = cleanUrl,
+            sourceName = "Manual",
+            userAgent = userAgent?.trim()?.ifBlank { "VLC/3.0.20 LibVLC/3.0.20" }
+        )
+        context.appDataStore.edit { prefs ->
+            val currentManual = decodeList<Channel>(prefs[manualChannelsKey]).toMutableList()
+            currentManual.removeAll { it.streamUrl == cleanUrl }
+            currentManual.add(newCh)
+            prefs[manualChannelsKey] = json.encodeToString(currentManual)
+
+            if (watchlistId != null) {
+                val updatedWl = decodeList<CustomWatchlist>(prefs[watchlistsKey]).map { wl ->
+                    if (wl.id != watchlistId) wl
+                    else wl.copy(channelUrls = (wl.channelUrls + cleanUrl).distinct())
+                }
+                prefs[watchlistsKey] = json.encodeToString(updatedWl)
+            }
+        }
+    }
+
+    suspend fun loadManualChannels(): List<Channel> {
+        var result: List<Channel> = emptyList()
+        context.appDataStore.edit { prefs ->
+            result = decodeList<Channel>(prefs[manualChannelsKey])
+        }
+        return result
     }
 
     suspend fun loadCachedMergedChannels(sources: List<SourceEntry>, deadUrls: Set<String> = emptySet()): List<Channel> =
@@ -194,7 +249,8 @@ class AppRepository(private val context: Context) {
                     merged.addAll(M3uParser.parse(file.readText(), src.targetLanguage, src.name, src.userAgent))
                 }
             }
-            M3uParser.mergeAndSort(merged).map { ch ->
+            val manual = loadManualChannels()
+            M3uParser.mergeAndSort(merged + manual).map { ch ->
                 if (ch.streamUrl in deadUrls) ch.copy(health = StreamHealth.OFFLINE) else ch
             }
         }
@@ -289,6 +345,22 @@ class AppRepository(private val context: Context) {
             val updated = decodeList<CustomWatchlist>(prefs[watchlistsKey]).map { wl ->
                 if (wl.id != watchlistId) wl
                 else wl.copy(channelUrls = wl.channelUrls.filterNot { it == streamUrl })
+            }
+            prefs[watchlistsKey] = json.encodeToString(updated)
+        }
+    }
+
+
+    fun hasMissingCache(sources: List<SourceEntry>): Boolean =
+        sources.any { !it.isLocal && !cacheFileFor(it.id).exists() }
+
+    suspend fun addChannelToWatchlist(watchlistId: String, streamUrl: String) {
+        val cleanUrl = streamUrl.trim()
+        if (cleanUrl.isEmpty()) return
+        context.appDataStore.edit { prefs ->
+            val updated = decodeList<CustomWatchlist>(prefs[watchlistsKey]).map { wl ->
+                if (wl.id != watchlistId) wl
+                else wl.copy(channelUrls = (wl.channelUrls + cleanUrl).distinct())
             }
             prefs[watchlistsKey] = json.encodeToString(updated)
         }

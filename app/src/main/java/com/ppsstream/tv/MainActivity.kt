@@ -132,6 +132,7 @@ private fun PpsStreamApp(
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isInitializing by remember { mutableStateOf(true) }
+    var isSyncingSources by remember { mutableStateOf(false) }
     var hasAppliedStartupPrefs by remember { mutableStateOf(false) }
     var isFullScreen by remember { mutableStateOf(false) }
 
@@ -181,6 +182,14 @@ private fun PpsStreamApp(
         }
         hasAppliedStartupPrefs = true
         isInitializing = false
+        if (persisted.sources.isNotEmpty() && (channels.isEmpty() || repo.hasMissingCache(persisted.sources))) {
+            isSyncingSources = true
+            statusMessage = "Syncing default playlist channels..."
+            val (merged, ok) = repo.syncAllSources(persisted.sources)
+            channels = merged
+            isSyncingSources = false
+            statusMessage = "Synced $ok/${persisted.sources.size} sources (${merged.size} channels)"
+        }
     }
 
     LaunchedEffect(sourceConfig.sources, hasAppliedStartupPrefs) {
@@ -305,14 +314,14 @@ private fun PpsStreamApp(
                     modifier = Modifier.fillMaxSize().padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("TV Settings", style = MaterialTheme.typography.headlineSmall)
-                    Text("Configured Sources: ${sourceConfig.sources.size} • Merged Channels: ${channels.size}")
+                    Text("TV Settings", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFF8FAFC))
+                    Text("Configured Sources: ${sourceConfig.sources.size} • Merged Channels: ${channels.size}", color = Color(0xFFCBD5E1))
                     Button(onClick = { showTvSettings = true }) {
                         Text("Manage Sources", maxLines = 1, softWrap = false)
                     }
 
                     HorizontalDivider()
-                    Text("Default Launch Page", style = MaterialTheme.typography.titleMedium)
+                    Text("Default Launch Page", style = MaterialTheme.typography.titleMedium, color = Color(0xFFF8FAFC))
                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(launchOptions.size) { idx ->
                             val (key, label) = launchOptions[idx]
@@ -346,7 +355,7 @@ private fun PpsStreamApp(
                         }
                     }
 
-                    Text("Default Watchlist", style = MaterialTheme.typography.titleMedium)
+                    Text("Default Watchlist", style = MaterialTheme.typography.titleMedium, color = Color(0xFFF8FAFC))
                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(availableWatchlists.size) { idx ->
                             val cat = availableWatchlists[idx]
@@ -389,17 +398,32 @@ private fun PpsStreamApp(
     }
 
 
-    if (isInitializing && !hasAppliedStartupPrefs) {
+    if ((isInitializing && !hasAppliedStartupPrefs) || isSyncingSources) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = androidx.compose.ui.Alignment.Center
         ) {
-            Column(
-                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Surface(
+                color = Color(0xCC0F172A),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                CircularProgressIndicator()
-                Text("Loading PpsStream TV...", style = MaterialTheme.typography.titleMedium)
+                Column(
+                    modifier = Modifier.padding(28.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(color = Color(0xFF38BDF8))
+                    Text(
+                        text = if (isSyncingSources) "Syncing channels & pages..." else "Loading PpsStream TV...",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFFF8FAFC)
+                    )
+                    Text(
+                        text = "Please wait, this may take a moment on first load.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFCBD5E1)
+                    )
+                }
             }
         }
     }
@@ -407,6 +431,7 @@ private fun PpsStreamApp(
     if (showTvSettings) {
         TvSettingsManagerDialog(
             sources = sourceConfig.sources,
+            customWatchlists = sourceConfig.customWatchlists,
             onDismiss = { showTvSettings = false },
             onAddSource = { name, url, lang, ua ->
                 scope.launch {

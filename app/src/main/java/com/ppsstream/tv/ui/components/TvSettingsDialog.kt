@@ -20,11 +20,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ppsstream.tv.model.CustomWatchlist
 import com.ppsstream.tv.model.SourceEntry
 
 @Composable
 fun TvSettingsManagerDialog(
     sources: List<SourceEntry>,
+    customWatchlists: List<CustomWatchlist> = emptyList(),
     onDismiss: () -> Unit,
     onAddSource: (name: String, url: String, targetLanguage: String, userAgent: String?) -> Unit,
     onEditSource: (entry: SourceEntry) -> Unit,
@@ -132,6 +134,7 @@ fun TvSettingsManagerDialog(
                 showForm = false
                 editing = null
             },
+            customWatchlists = customWatchlists,
             onPickLocal = { name, lang, ua ->
                 onPickLocalFile(name, lang, ua)
                 showForm = false
@@ -144,6 +147,7 @@ fun TvSettingsManagerDialog(
 @Composable
 private fun SourceFormDialog(
     existing: SourceEntry?,
+    customWatchlists: List<CustomWatchlist> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (name: String, url: String, targetLanguage: String, userAgent: String?) -> Unit,
     onPickLocal: (name: String, targetLanguage: String, userAgent: String?) -> Unit
@@ -153,7 +157,7 @@ private fun SourceFormDialog(
     var language by remember(existing) { mutableStateOf(existing?.targetLanguage ?: "All") }
     var userAgent by remember(existing) { mutableStateOf(existing?.userAgent.orEmpty()) }
     val focusManager = LocalFocusManager.current
-    val languages = listOf("Auto", "Telugu", "Hindi", "English", "Kids", "Sports", "News", "Movies", "Infotainment", "Documentary", "All")
+    val languages = (listOf("Auto", "Telugu", "Hindi", "English", "Kids", "Sports", "News", "Movies", "Infotainment", "Documentary", "All") + customWatchlists.map { it.name.trim() }.filter { it.isNotBlank() }).distinct()
 
     AlertDialog(
         onDismissRequest = onDismiss,

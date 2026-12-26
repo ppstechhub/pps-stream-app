@@ -8,6 +8,7 @@ enum class StreamHealth {
     OFFLINE
 }
 
+@Serializable
 data class Channel(
     val number: Int,
     val name: String,
