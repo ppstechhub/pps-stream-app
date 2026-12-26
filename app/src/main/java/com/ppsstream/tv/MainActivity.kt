@@ -24,22 +24,33 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var fullScreenController: FullScreenRemoteController? = null
+    private var onAppBackground: (() -> Unit)? = null
 
     fun registerFullScreenController(controller: FullScreenRemoteController?) {
         fullScreenController = controller
     }
 
+    fun registerBackgroundPause(callback: (() -> Unit)?) {
+        onAppBackground = callback
+    }
+
+    override fun onStop() {
+        super.onStop()
+        onAppBackground?.invoke()
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val ctrl = fullScreenController
         if (ctrl != null && ctrl.isFullScreen) {
+            val isRepeat = (event?.repeatCount ?: 0) > 0
             when (keyCode) {
                 KeyEvent.KEYCODE_BACK -> {
-                    ctrl.onBackPressed()
+                    if (!isRepeat) ctrl.onBackPressed()
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     if (!ctrl.isOverlayVisible) {
-                        ctrl.showOverlay()
+                        if (!isRepeat) ctrl.showOverlay()
                         return true
                     }
                 }
@@ -60,11 +71,26 @@ class MainActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        val ctrl = fullScreenController
+        if (ctrl != null && ctrl.isFullScreen) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_BACK,
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN -> return true
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (!ctrl.isOverlayVisible) return true
+                }
+            }
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                PpsStreamApp(onRegisterController = { registerFullScreenController(it) })
+                PpsStreamApp(onRegisterController = { registerFullScreenController(it) }, onRegisterBackgroundPause = { registerBackgroundPause(it) })
             }
         }
     }
@@ -73,7 +99,10 @@ class MainActivity : ComponentActivity() {
 
 
 @Composable
-private fun PpsStreamApp(onRegisterController: (FullScreenRemoteController?) -> Unit = {}) {
+private fun PpsStreamApp(
+    onRegisterController: (FullScreenRemoteController?) -> Unit = {},
+    onRegisterBackgroundPause: ((() -> Unit)?) -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { AppRepository(context.applicationContext) }
@@ -93,6 +122,7 @@ private fun PpsStreamApp(onRegisterController: (FullScreenRemoteController?) -> 
     var showTvSettings by remember { mutableStateOf(false) }
     var showAddApp by remember { mutableStateOf(false) }
     var remoteController by remember { mutableStateOf<FullScreenRemoteController?>(null) }
+    var pauseSignal by remember { mutableIntStateOf(0) }
     var isScanningStreams by remember { mutableStateOf(false) }
     var pendingLocalName by remember { mutableStateOf("Local Playlist") }
     var pendingLocalLang by remember { mutableStateOf("All") }
@@ -101,6 +131,11 @@ private fun PpsStreamApp(onRegisterController: (FullScreenRemoteController?) -> 
     DisposableEffect(remoteController) {
         onRegisterController(remoteController)
         onDispose { onRegisterController(null) }
+    }
+
+    DisposableEffect(Unit) {
+        onRegisterBackgroundPause { pauseSignal++ }
+        onDispose { onRegisterBackgroundPause(null) }
     }
 
     BackHandler(enabled = selectedNav == NavDestination.LIVE_TV && isFullScreen) {
@@ -145,10 +180,12 @@ private fun PpsStreamApp(onRegisterController: (FullScreenRemoteController?) -> 
                     else showTvSettings = true
                 },
                 onOpenTvSettings = { showTvSettings = true },
+                isActiveTab = selectedNav == NavDestination.LIVE_TV,
+                externalPauseSignal = pauseSignal,
                 onOpenAddApp = { showAddApp = true },
                 onLaunchApp = { app ->
                     scope.launch { repo.markAppOpened(app.id) }
-                    launchStreamingApp(context, app)
+                    pauseSignal++; launchStreamingApp(context, app)
                 }
             )
 
@@ -161,7 +198,7 @@ private fun PpsStreamApp(onRegisterController: (FullScreenRemoteController?) -> 
                 },
                 onLaunchApp = { app ->
                     scope.launch { repo.markAppOpened(app.id) }
-                    launchStreamingApp(context, app)
+                    pauseSignal++; launchStreamingApp(context, app)
                 }
             )
 
@@ -192,6 +229,8 @@ private fun PpsStreamApp(onRegisterController: (FullScreenRemoteController?) -> 
                 isFullScreen = isFullScreen,
                 onToggleFullScreen = { isFullScreen = it },
                 onOpenTvSettings = { showTvSettings = true },
+                isActiveTab = selectedNav == NavDestination.LIVE_TV,
+                externalPauseSignal = pauseSignal,
                 onRemoteControllerChanged = { remoteController = it },
                 statusMessage = statusMessage
             )
@@ -201,7 +240,7 @@ private fun PpsStreamApp(onRegisterController: (FullScreenRemoteController?) -> 
                 onOpenAddApp = { showAddApp = true },
                 onLaunchApp = { app ->
                     scope.launch { repo.markAppOpened(app.id) }
-                    launchStreamingApp(context, app)
+                    pauseSignal++; launchStreamingApp(context, app)
                 }
             )
 

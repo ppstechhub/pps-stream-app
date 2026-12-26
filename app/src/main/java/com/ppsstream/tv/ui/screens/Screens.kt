@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -335,6 +337,8 @@ fun LiveTvPanel(
     onToggleFullScreen: (Boolean) -> Unit,
     onOpenTvSettings: () -> Unit,
     onRemoteControllerChanged: (FullScreenRemoteController?) -> Unit = {},
+    isActiveTab: Boolean = true,
+    externalPauseSignal: Int = 0,
     statusMessage: String?
 ) {
     val context = LocalContext.current
@@ -346,6 +350,8 @@ fun LiveTvPanel(
         M3uParser.buildDynamicCategories(channels, customWatchlists, watchlistOrder)
     }
     var movingWatchlistName by remember { mutableStateOf<String?>(null) }
+    val watchlistRowState = rememberLazyListState()
+    var overlayInteractionTick by remember { mutableIntStateOf(0) }
 
     var listSearchQuery by remember(selectedCategory) { mutableStateOf("") }
     var isSearchEditing by remember(selectedCategory) { mutableStateOf(false) }
@@ -429,16 +435,29 @@ fun LiveTvPanel(
         }
     }
 
-    LaunchedEffect(activeChannel?.streamUrl) {
+    LaunchedEffect(activeChannel?.streamUrl, isActiveTab) {
         val target = activeChannel?.streamUrl ?: return@LaunchedEffect
+        if (!isActiveTab) {
+            exoPlayer.pause()
+            return@LaunchedEffect
+        }
         if (exoPlayer.currentMediaItem?.localConfiguration?.uri?.toString() != target) {
             exoPlayer.setMediaItem(MediaItem.fromUri(target))
             exoPlayer.prepare()
             exoPlayer.volume = if (isMuted) 0f else playerVolume
             exoPlayer.play()
+        } else if (!exoPlayer.isPlaying && isPlaying) {
+            exoPlayer.play()
         }
         currentChannelUrl = target
         onChannelPlaying(target)
+    }
+
+    LaunchedEffect(externalPauseSignal) {
+        if (externalPauseSignal > 0) {
+            exoPlayer.pause()
+            isPlaying = false
+        }
     }
 
     LaunchedEffect(exoPlayer) {
@@ -472,6 +491,14 @@ fun LiveTvPanel(
         }
     }
 
+    LaunchedEffect(movingWatchlistName, categories) {
+        val target = movingWatchlistName ?: return@LaunchedEffect
+        val idx = categories.indexOf(target)
+        if (idx >= 0) {
+            runCatching { watchlistRowState.animateScrollToItem(idx) }
+        }
+    }
+
     val playPauseFocus = remember { FocusRequester() }
     val playerSurfaceFocus = remember { FocusRequester() }
 
@@ -499,15 +526,15 @@ fun LiveTvPanel(
         onDispose { onRemoteControllerChanged(null) }
     }
 
-    LaunchedEffect(isFullScreen, showOverlayControls) {
+    LaunchedEffect(isFullScreen, showOverlayControls, overlayInteractionTick) {
         if (isFullScreen) {
             if (showOverlayControls) {
-                delay(80)
+                delay(120)
                 runCatching { playPauseFocus.requestFocus() }
-                delay(6000)
+                delay(8000)
                 showOverlayControls = false
             } else {
-                delay(80)
+                delay(120)
                 runCatching { playerSurfaceFocus.requestFocus() }
             }
         }
@@ -546,17 +573,33 @@ fun LiveTvPanel(
 
     @Composable
     fun PlayerSurfaceBox(modifier: Modifier) {
+        var playerFocused by remember { mutableStateOf(false) }
         Box(
             modifier = modifier
                 .background(Color.Black)
                 .focusRequester(playerSurfaceFocus)
+                .onFocusChanged { playerFocused = it.isFocused }
                 .focusable()
+                .border(
+                    width = if (!isFullScreen && playerFocused) 2.5.dp else 0.dp,
+                    color = if (!isFullScreen && playerFocused) Color(0xFF38BDF8) else Color.Transparent,
+                    shape = RoundedCornerShape(10.dp)
+                )
                 .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    if (isFullScreen && !showOverlayControls) {
+                    if (event.type != KeyEventType.KeyDown || event.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent false
+                    if (!isFullScreen) {
+                        when (event.key) {
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                onToggleFullScreen(true)
+                                true
+                            }
+                            else -> false
+                        }
+                    } else if (!showOverlayControls) {
                         when (event.key) {
                             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                                 showOverlayControls = true
+                                overlayInteractionTick++
                                 true
                             }
                             Key.DirectionUp -> { nextChannel(); true }
@@ -569,7 +612,13 @@ fun LiveTvPanel(
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }
-                ) { showOverlayControls = !showOverlayControls }
+                ) {
+                    if (!isFullScreen) onToggleFullScreen(true)
+                    else {
+                        showOverlayControls = !showOverlayControls
+                        if (showOverlayControls) overlayInteractionTick++
+                    }
+                }
         ) {
             AndroidView(
                 factory = { ctx ->
@@ -605,23 +654,58 @@ fun LiveTvPanel(
 
             AnimatedVisibility(
                 visible = showOverlayControls || !isFullScreen,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().focusGroup()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.72f))
+                        .background(Color.Black.copy(alpha = 0.78f))
+                        .onPreviewKeyEvent {
+                            if (isFullScreen) overlayInteractionTick++
+                            false
+                        }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     val isSeekable = durationMs > 0L
-                    Slider(
-                        value = if (isSeekable) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 1f,
-                        onValueChange = { frac ->
-                            if (isSeekable) exoPlayer.seekTo((frac * durationMs).toLong())
-                        },
-                        enabled = isSeekable,
-                        modifier = Modifier.fillMaxWidth().height(20.dp)
-                    )
+                    var trackFocused by remember { mutableStateOf(false) }
+                    val fraction = if (isSeekable) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 1f
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(22.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .onFocusChanged { trackFocused = it.isFocused }
+                            .focusable()
+                            .border(
+                                width = if (trackFocused) 1.5.dp else 0.dp,
+                                color = if (trackFocused) Color(0xFF38BDF8) else Color.Transparent,
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && isSeekable) {
+                                    when (ev.key) {
+                                        Key.DirectionLeft -> {
+                                            exoPlayer.seekTo((positionMs - 10_000L).coerceAtLeast(0L))
+                                            true
+                                        }
+                                        Key.DirectionRight -> {
+                                            exoPlayer.seekTo((positionMs + 10_000L).coerceAtMost(durationMs))
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                } else false
+                            }
+                            .padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                            color = if (isSeekable) Color(0xFF38BDF8) else Color(0xFFEF4444),
+                            trackColor = Color.White.copy(alpha = 0.25f)
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -693,6 +777,7 @@ fun LiveTvPanel(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 LazyRow(
+                    state = watchlistRowState,
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
