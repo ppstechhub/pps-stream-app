@@ -197,7 +197,7 @@ class AppRepository(private val context: Context) {
                 connectTimeout = 4000
                 readTimeout = 4000
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", userAgent?.takeIf { it.isNotBlank() } ?: "VLC/3.0.20")
+                setRequestProperty("User-Agent", userAgent?.takeIf { it.isNotBlank() } ?: "VLC/3.0.20 LibVLC/3.0.20")
             }
             val code = conn.responseCode
             if (code !in 200..299 && code != 206) {

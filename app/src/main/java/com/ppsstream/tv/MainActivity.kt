@@ -6,11 +6,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ppsstream.tv.data.AppRepository
@@ -89,6 +94,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val crashFile = java.io.File(filesDir, "last_crash.txt")
+                crashFile.writeText(android.util.Log.getStackTraceString(throwable))
+            }
+            defaultHandler?.uncaughtException(thread, throwable)
+        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 PpsStreamApp(onRegisterController = { registerFullScreenController(it) }, onRegisterBackgroundPause = { registerBackgroundPause(it) })
@@ -302,10 +315,32 @@ private fun PpsStreamApp(
                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(launchOptions.size) { idx ->
                             val (key, label) = launchOptions[idx]
+                            var chipFocused by remember { mutableStateOf(false) }
+                            val isSelected = sourceConfig.defaultLaunchPage == key
                             FilterChip(
-                                selected = sourceConfig.defaultLaunchPage == key,
+                                selected = isSelected,
                                 onClick = { scope.launch { repo.saveDefaultLaunchPage(key) } },
-                                label = { Text(label, maxLines = 1, softWrap = false) }
+                                label = {
+                                    Text(
+                                        text = label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        color = if (chipFocused) Color.Black else if (isSelected) Color.White else Color(0xFFE2E8F0)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = if (chipFocused) Color(0xFF38BDF8) else Color(0xFF1E293B),
+                                    selectedContainerColor = if (chipFocused) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                    labelColor = Color(0xFFE2E8F0),
+                                    selectedLabelColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .onFocusChanged { chipFocused = it.isFocused }
+                                    .border(
+                                        width = if (chipFocused) 2.5.dp else 1.dp,
+                                        color = if (chipFocused) Color(0xFFFDE047) else if (isSelected) Color(0xFF38BDF8) else Color(0xFF334155),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
                             )
                         }
                     }
@@ -314,14 +349,36 @@ private fun PpsStreamApp(
                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(availableWatchlists.size) { idx ->
                             val cat = availableWatchlists[idx]
+                            var chipFocused by remember { mutableStateOf(false) }
+                            val isSelected = sourceConfig.defaultCategory == cat
                             FilterChip(
-                                selected = sourceConfig.defaultCategory == cat,
+                                selected = isSelected,
                                 onClick = {
                                     selectedCategory = cat
                                     lastPlayingStreamUrl = null
                                     scope.launch { repo.saveDefaultCategory(cat) }
                                 },
-                                label = { Text(cat, maxLines = 1, softWrap = false) }
+                                label = {
+                                    Text(
+                                        text = cat,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        color = if (chipFocused) Color.Black else if (isSelected) Color.White else Color(0xFFE2E8F0)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = if (chipFocused) Color(0xFF38BDF8) else Color(0xFF1E293B),
+                                    selectedContainerColor = if (chipFocused) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                    labelColor = Color(0xFFE2E8F0),
+                                    selectedLabelColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .onFocusChanged { chipFocused = it.isFocused }
+                                    .border(
+                                        width = if (chipFocused) 2.5.dp else 1.dp,
+                                        color = if (chipFocused) Color(0xFFFDE047) else if (isSelected) Color(0xFF38BDF8) else Color(0xFF334155),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
                             )
                         }
                     }

@@ -55,6 +55,12 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.ppsstream.tv.model.Channel
@@ -409,16 +415,42 @@ fun LiveTvPanel(
     var isMuted by remember { mutableStateOf(false) }
     var boostEnabled by remember { mutableStateOf(true) }
 
-    val activeUserAgent = activeChannel?.userAgent?.takeIf { it.isNotBlank() }
-    val exoPlayer = remember(activeUserAgent) {
-        val httpFactory = DefaultHttpDataSource.Factory().apply {
-            if (activeUserAgent != null) setUserAgent(activeUserAgent)
-            setAllowCrossProtocolRedirects(true)
+    var playerErrorMessage by remember { mutableStateOf<String?>(null) }
+    var retryTick by remember { mutableIntStateOf(0) }
+
+    val defaultIptvUserAgent = "VLC/3.0.20 LibVLC/3.0.20"
+    val exoPlayer = remember {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(defaultIptvUserAgent)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+            .setKeepPostFor302Redirects(true)
+        val trackSelector = DefaultTrackSelector(context).apply {
+            setParameters(
+                buildUponParameters()
+                    .setTunnelingEnabled(false)
+                    .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                    .setAllowAudioMixedMimeTypeAdaptiveness(true)
+            )
         }
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 15_000,
+                /* maxBufferMs = */ 50_000,
+                /* bufferForPlaybackMs = */ 2_500,
+                /* bufferForPlaybackAfterRebufferMs = */ 5_000
+            )
+            .build()
         ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
             .build()
-            .apply { playWhenReady = true }
+            .apply {
+                playWhenReady = true
+                videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+            }
     }
 
     DisposableEffect(exoPlayer) {
@@ -437,7 +469,7 @@ fun LiveTvPanel(
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
-                activeChannel?.streamUrl?.let { onMarkStreamOffline(it) }
+                playerErrorMessage = "Playback error (${error.errorCodeName}): ${error.message ?: "Stream unavailable"}"
             }
         }
         exoPlayer.addListener(listener)
@@ -447,19 +479,60 @@ fun LiveTvPanel(
         }
     }
 
-    LaunchedEffect(activeChannel?.streamUrl, isActiveTab) {
-        val target = activeChannel?.streamUrl ?: return@LaunchedEffect
+    LaunchedEffect(activeChannel?.streamUrl, isActiveTab, retryTick) {
+        val ch = activeChannel ?: return@LaunchedEffect
+        val target = ch.streamUrl.trim()
         if (!isActiveTab) {
-            exoPlayer.pause()
+            runCatching { exoPlayer.pause() }
             return@LaunchedEffect
         }
-        if (exoPlayer.currentMediaItem?.localConfiguration?.uri?.toString() != target) {
-            exoPlayer.setMediaItem(MediaItem.fromUri(target))
-            exoPlayer.prepare()
-            exoPlayer.volume = if (isMuted) 0f else playerVolume
-            exoPlayer.play()
+        if (!target.startsWith("http://", ignoreCase = true) && !target.startsWith("https://", ignoreCase = true)) {
+            playerErrorMessage = "Unsupported stream URL format"
+            return@LaunchedEffect
+        }
+        val currentUri = exoPlayer.currentMediaItem?.localConfiguration?.uri?.toString()
+        if (currentUri != target || retryTick > 0) {
+            playerErrorMessage = null
+            runCatching {
+                val ua = ch.userAgent?.takeIf { it.isNotBlank() } ?: defaultIptvUserAgent
+                val httpFactory = DefaultHttpDataSource.Factory()
+                    .setUserAgent(ua)
+                    .setAllowCrossProtocolRedirects(true)
+                    .setConnectTimeoutMs(15_000)
+                    .setReadTimeoutMs(20_000)
+                    .setKeepPostFor302Redirects(true)
+                    .setDefaultRequestProperties(
+                        mapOf(
+                            "Accept" to "*/*",
+                            "Connection" to "keep-alive"
+                        )
+                    )
+                val isHls = target.contains(".m3u8", ignoreCase = true) ||
+                    target.contains("/hls/", ignoreCase = true) ||
+                    target.contains("/live/", ignoreCase = true)
+                val mediaItemBuilder = MediaItem.Builder().setUri(target)
+                if (isHls) {
+                    mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                }
+                val mediaItem = mediaItemBuilder.build()
+                val mediaSource = if (isHls) {
+                    HlsMediaSource.Factory(httpFactory)
+                        .setAllowChunklessPreparation(true)
+                        .createMediaSource(mediaItem)
+                } else {
+                    DefaultMediaSourceFactory(httpFactory).createMediaSource(mediaItem)
+                }
+                exoPlayer.stop()
+                exoPlayer.setMediaSource(mediaSource)
+                exoPlayer.prepare()
+                exoPlayer.volume = if (isMuted) 0f else playerVolume
+                exoPlayer.playWhenReady = true
+                exoPlayer.play()
+            }.onFailure { err ->
+                playerErrorMessage = "Could not start stream: ${err.localizedMessage ?: "Unknown error"}"
+            }
         } else if (!exoPlayer.isPlaying && isPlaying) {
-            exoPlayer.play()
+            runCatching { exoPlayer.play() }
         }
         currentChannelUrl = target
         onChannelPlaying(target)
@@ -642,6 +715,14 @@ fun LiveTvPanel(
                         isFocusableInTouchMode = false
                     }
                 },
+                update = { view ->
+                    if (view.player !== exoPlayer) {
+                        view.player = exoPlayer
+                    }
+                },
+                onRelease = { view ->
+                    view.player = null
+                },
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -806,6 +887,7 @@ fun LiveTvPanel(
                             shape = RoundedCornerShape(10.dp),
                             color = when {
                                 isMoving -> Color(0xFFF59E0B)
+                                chipFocused -> Color(0xFF38BDF8)
                                 isSelected -> MaterialTheme.colorScheme.primaryContainer
                                 else -> MaterialTheme.colorScheme.surfaceContainerHigh
                             },
@@ -861,12 +943,29 @@ fun LiveTvPanel(
                                 if (isMoving) {
                                     Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.Black)
                                 }
+                                val chipCount = remember(cat, channels, favouriteUrls, customWatchlists, deadStreamUrls, hideOffline, onlyOffline) {
+                                    val wl = customWatchlists.firstOrNull { it.name.equals(cat, ignoreCase = true) }
+                                    val baseList = when {
+                                        cat == "All" -> channels
+                                        cat == "Favourite" -> channels.filter { it.streamUrl in favouriteUrls }
+                                        wl != null -> channels.filter { it.streamUrl in wl.channelUrls }
+                                        else -> channels.filter {
+                                            it.language.equals(cat, ignoreCase = true) ||
+                                                it.group.equals(cat, ignoreCase = true)
+                                        }
+                                    }
+                                    when {
+                                        onlyOffline -> baseList.count { it.health == StreamHealth.OFFLINE || it.streamUrl in deadStreamUrls }
+                                        hideOffline -> baseList.count { it.health != StreamHealth.OFFLINE && it.streamUrl !in deadStreamUrls }
+                                        else -> baseList.size
+                                    }
+                                }
                                 Text(
-                                    text = cat,
+                                    text = "$cat ($chipCount)",
                                     maxLines = 1,
                                     softWrap = false,
                                     fontWeight = if (isSelected || isMoving) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isMoving) Color.Black else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isMoving) Color.Black else if (chipFocused) Color.Black else MaterialTheme.colorScheme.onSurface,
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
@@ -991,7 +1090,7 @@ fun LiveTvPanel(
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(filtered, key = { _, ch -> "${ch.number}-${ch.streamUrl}" }) { _, ch ->
+                itemsIndexed(filtered, key = { idx, ch -> "$idx-${ch.streamUrl}" }) { _, ch ->
                     val isFav = ch.streamUrl in favouriteUrls
                     val isPlayingCh = ch.streamUrl == activeChannel?.streamUrl
                     var rowFocused by remember { mutableStateOf(false) }
@@ -1015,6 +1114,24 @@ fun LiveTvPanel(
                         },
                         trailingContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                val currentCustomWl = customWatchlists.firstOrNull { it.name.equals(selectedCategory, ignoreCase = true) }
+                                if (currentCustomWl != null && ch.streamUrl in currentCustomWl.channelUrls) {
+                                    TvControlButton(
+                                        onClick = { onToggleChannelInWatchlist(currentCustomWl.id, ch.streamUrl) },
+                                        contentDescription = "Remove from Watchlist",
+                                        icon = Icons.Default.DeleteOutline,
+                                        tint = Color(0xFFEF4444),
+                                        sizeDp = 34
+                                    )
+                                } else if (selectedCategory == "Favourite" && isFav) {
+                                    TvControlButton(
+                                        onClick = { onToggleFavourite(ch.streamUrl) },
+                                        contentDescription = "Remove from Favourite",
+                                        icon = Icons.Default.DeleteOutline,
+                                        tint = Color(0xFFEF4444),
+                                        sizeDp = 34
+                                    )
+                                }
                                 if (customWatchlists.isNotEmpty()) {
                                     TvControlButton(
                                         onClick = { channelForWatchlist = ch },
@@ -1049,11 +1166,21 @@ fun LiveTvPanel(
                                 }
                             )
                             .onPreviewKeyEvent { ev ->
-                                if (ev.type == KeyEventType.KeyDown &&
-                                    (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
-                                ) {
-                                    currentChannelUrl = ch.streamUrl
-                                    true
+                                if (ev.type == KeyEventType.KeyDown) {
+                                    when {
+                                        ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter -> {
+                                            currentChannelUrl = ch.streamUrl
+                                            true
+                                        }
+                                        ev.key == Key.Back -> {
+                                            val req = watchlistRequesters[selectedCategory]
+                                            if (req != null) {
+                                                runCatching { req.requestFocus() }
+                                                true
+                                            } else false
+                                        }
+                                        else -> false
+                                    }
                                 } else false
                             }
                             .clickable { currentChannelUrl = ch.streamUrl }

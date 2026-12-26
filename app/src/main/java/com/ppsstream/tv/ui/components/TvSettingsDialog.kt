@@ -12,7 +12,12 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ppsstream.tv.model.SourceEntry
@@ -147,6 +152,7 @@ private fun SourceFormDialog(
     var url by remember(existing) { mutableStateOf(if (existing?.isLocal == true) "" else existing?.url.orEmpty()) }
     var language by remember(existing) { mutableStateOf(existing?.targetLanguage ?: "All") }
     var userAgent by remember(existing) { mutableStateOf(existing?.userAgent.orEmpty()) }
+    val focusManager = LocalFocusManager.current
     val languages = listOf("Auto", "Telugu", "Hindi", "English", "Kids", "Sports", "News", "Movies", "Infotainment", "Documentary", "All")
 
     AlertDialog(
@@ -160,6 +166,11 @@ private fun SourceFormDialog(
                     label = { Text("Source Name *") },
                     placeholder = { Text("e.g., India Master or Telugu FTA") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                        onDone = { focusManager.moveFocus(FocusDirection.Down) }
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -167,6 +178,11 @@ private fun SourceFormDialog(
                     onValueChange = { url = it },
                     label = { Text("Playlist URL (.m3u / .m3u8)") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                        onDone = { focusManager.moveFocus(FocusDirection.Down) }
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -175,6 +191,11 @@ private fun SourceFormDialog(
                     label = { Text("User-Agent Header (Optional)") },
                     placeholder = { Text("e.g., VLC/3.0.20 or Mozilla/5.0") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.clearFocus() },
+                        onDone = { focusManager.clearFocus() }
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Assign to List:", style = MaterialTheme.typography.labelMedium)
