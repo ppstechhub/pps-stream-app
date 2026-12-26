@@ -180,8 +180,6 @@ private fun PpsStreamApp(
                     else showTvSettings = true
                 },
                 onOpenTvSettings = { showTvSettings = true },
-                isActiveTab = selectedNav == NavDestination.LIVE_TV,
-                externalPauseSignal = pauseSignal,
                 onOpenAddApp = { showAddApp = true },
                 onLaunchApp = { app ->
                     scope.launch { repo.markAppOpened(app.id) }
