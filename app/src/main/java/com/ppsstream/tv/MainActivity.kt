@@ -171,6 +171,8 @@ private fun PpsStreamApp(onRegisterController: (FullScreenRemoteController?) -> 
                 deadStreamUrls = sourceConfig.deadStreamUrls,
                 customWatchlists = sourceConfig.customWatchlists,
                 onCreateWatchlist = { name -> scope.launch { repo.createWatchlist(name) } },
+                watchlistOrder = sourceConfig.watchlistOrder,
+                onSaveWatchlistOrder = { order -> scope.launch { repo.saveWatchlistOrder(order) } },
                 onToggleChannelInWatchlist = { id, url -> scope.launch { repo.toggleChannelInWatchlist(id, url) } },
                 selectedCategory = selectedCategory,
                 onSelectCategory = { selectedCategory = it },

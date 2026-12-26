@@ -38,6 +38,7 @@ class AppRepository(private val context: Context) {
     private val favsKey = stringPreferencesKey("favourite_urls_json")
     private val deadKey = stringPreferencesKey("dead_stream_urls_json")
     private val watchlistsKey = stringPreferencesKey("custom_watchlists_json")
+    private val watchlistOrderKey = stringPreferencesKey("watchlist_order_json")
 
     private val cacheDir: File
         get() = File(context.filesDir, "source_cache").apply { mkdirs() }
@@ -61,7 +62,8 @@ class AppRepository(private val context: Context) {
             defaultCategory = prefs[defaultCatKey] ?: "All",
             favouriteUrls = decodeList<String>(prefs[favsKey]),
             deadStreamUrls = decodeList<String>(prefs[deadKey]),
-            customWatchlists = decodeList<CustomWatchlist>(prefs[watchlistsKey])
+            customWatchlists = decodeList<CustomWatchlist>(prefs[watchlistsKey]),
+            watchlistOrder = decodeList<String>(prefs[watchlistOrderKey])
         )
     }
 
@@ -253,6 +255,13 @@ class AppRepository(private val context: Context) {
                 }
             }
             prefs[watchlistsKey] = json.encodeToString(updated)
+        }
+    }
+
+
+    suspend fun saveWatchlistOrder(order: List<String>) {
+        context.appDataStore.edit { prefs ->
+            prefs[watchlistOrderKey] = json.encodeToString(order)
         }
     }
 

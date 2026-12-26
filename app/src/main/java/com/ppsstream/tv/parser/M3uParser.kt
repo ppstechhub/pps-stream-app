@@ -170,7 +170,11 @@ object M3uParser {
      * Purely dynamic category tabs derived from the loaded .m3u metadata + user-created custom watchlists.
      * Zero hardcoded static category list except "All" and "Favourite".
      */
-    fun buildDynamicCategories(channels: List<Channel>, customWatchlists: List<CustomWatchlist>): List<String> {
+    fun buildDynamicCategories(
+        channels: List<Channel>,
+        customWatchlists: List<CustomWatchlist>,
+        savedOrder: List<String> = emptyList()
+    ): List<String> {
         val dynamic = LinkedHashSet<String>()
         dynamic.add("All")
         dynamic.add("Favourite")
@@ -197,7 +201,11 @@ object M3uParser {
         if (channels.any { it.group.equals("Other", true) || it.language.equals("Other", true) }) {
             dynamic.add("Other")
         }
-        return dynamic.toList()
+        val rawList = dynamic.toList()
+        if (savedOrder.isEmpty()) return rawList
+        val ordered = savedOrder.filter { it in rawList }
+        val remaining = rawList.filterNot { it in ordered }
+        return ordered + remaining
     }
 
     fun mergeAndSort(allChannels: List<Channel>): List<Channel> {

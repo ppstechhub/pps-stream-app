@@ -53,5 +53,6 @@ data class TvSourceConfig(
     val defaultCategory: String = "All",
     val favouriteUrls: List<String> = emptyList(),
     val deadStreamUrls: List<String> = emptyList(),
-    val customWatchlists: List<CustomWatchlist> = emptyList()
+    val customWatchlists: List<CustomWatchlist> = emptyList(),
+    val watchlistOrder: List<String> = emptyList()
 )
