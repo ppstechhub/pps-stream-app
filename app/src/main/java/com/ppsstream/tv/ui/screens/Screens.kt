@@ -10,7 +10,9 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,6 +37,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -315,6 +319,7 @@ private fun TvControlButton(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LiveTvPanel(
     channels: List<Channel>,
@@ -342,6 +347,7 @@ fun LiveTvPanel(
     statusMessage: String?
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val activity = context as? Activity
     val keyboard = LocalSoftwareKeyboardController.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -385,6 +391,11 @@ fun LiveTvPanel(
     }
 
     var currentChannelUrl by remember { mutableStateOf(lastPlayingStreamUrl) }
+    LaunchedEffect(selectedCategory, filtered) {
+        if (filtered.isNotEmpty() && filtered.none { it.streamUrl == currentChannelUrl }) {
+            currentChannelUrl = filtered.first().streamUrl
+        }
+    }
     val activeChannel = remember(channels, filtered, currentChannelUrl) {
         channels.firstOrNull { it.streamUrl == currentChannelUrl } ?: filtered.firstOrNull()
     }
@@ -832,9 +843,15 @@ fun LiveTvPanel(
                                         }
                                     } else false
                                 }
-                                .clickable {
-                                    if (isMoving) movingWatchlistName = null else onSelectCategory(cat)
-                                }
+                                .combinedClickable(
+                                    onClick = {
+                                        if (isMoving) movingWatchlistName = null else onSelectCategory(cat)
+                                    },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        movingWatchlistName = if (isMoving) null else cat
+                                    }
+                                )
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),

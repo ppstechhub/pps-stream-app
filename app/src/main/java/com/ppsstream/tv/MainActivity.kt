@@ -20,6 +20,7 @@ import com.ppsstream.tv.model.TvSourceConfig
 import com.ppsstream.tv.ui.components.*
 import com.ppsstream.tv.ui.screens.FullScreenRemoteController
 import com.ppsstream.tv.ui.screens.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -144,32 +145,38 @@ private fun PpsStreamApp(
         remoteController?.onBackPressed() ?: run { isFullScreen = false }
     }
 
-    LaunchedEffect(sourceConfig.sources) {
+    LaunchedEffect(Unit) {
         isInitializing = true
+        val persisted = repo.sourceConfigFlow.first()
+        selectedCategory = persisted.defaultCategory.ifBlank { "All" }
+        when (persisted.defaultLaunchPage) {
+            "LIVE_TV" -> {
+                selectedNav = NavDestination.LIVE_TV
+                isFullScreen = false
+            }
+            "LIVE_TV_FULLSCREEN" -> {
+                selectedNav = NavDestination.LIVE_TV
+                isFullScreen = true
+            }
+            "APPS" -> selectedNav = NavDestination.APPS
+            "SEARCH" -> selectedNav = NavDestination.SEARCH
+            "SETTINGS" -> selectedNav = NavDestination.SETTINGS
+            else -> selectedNav = NavDestination.HOME
+        }
+        if (persisted.sources.isNotEmpty()) {
+            channels = repo.loadCachedMergedChannels(persisted.sources, persisted.deadStreamUrls.toSet())
+        }
+        hasAppliedStartupPrefs = true
+        isInitializing = false
+    }
+
+    LaunchedEffect(sourceConfig.sources, hasAppliedStartupPrefs) {
+        if (!hasAppliedStartupPrefs) return@LaunchedEffect
         if (sourceConfig.sources.isNotEmpty()) {
             channels = repo.loadCachedMergedChannels(sourceConfig.sources, sourceConfig.deadStreamUrls.toSet())
         } else {
             channels = emptyList()
         }
-        if (!hasAppliedStartupPrefs) {
-            selectedCategory = sourceConfig.defaultCategory.ifBlank { "All" }
-            when (sourceConfig.defaultLaunchPage) {
-                "LIVE_TV" -> {
-                    selectedNav = NavDestination.LIVE_TV
-                    isFullScreen = false
-                }
-                "LIVE_TV_FULLSCREEN" -> {
-                    selectedNav = NavDestination.LIVE_TV
-                    isFullScreen = true
-                }
-                "APPS" -> selectedNav = NavDestination.APPS
-                "SEARCH" -> selectedNav = NavDestination.SEARCH
-                "SETTINGS" -> selectedNav = NavDestination.SETTINGS
-                else -> selectedNav = NavDestination.HOME
-            }
-            hasAppliedStartupPrefs = true
-        }
-        isInitializing = false
     }
 
     val localFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -311,6 +318,7 @@ private fun PpsStreamApp(
                                 selected = sourceConfig.defaultCategory == cat,
                                 onClick = {
                                     selectedCategory = cat
+                                    lastPlayingStreamUrl = null
                                     scope.launch { repo.saveDefaultCategory(cat) }
                                 },
                                 label = { Text(cat, maxLines = 1, softWrap = false) }
