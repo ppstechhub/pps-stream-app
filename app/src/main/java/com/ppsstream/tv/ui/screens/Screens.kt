@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,7 +55,6 @@ import androidx.media3.ui.PlayerView
 import com.ppsstream.tv.model.Channel
 import com.ppsstream.tv.model.StreamingApp
 import com.ppsstream.tv.model.TvSourceConfig
-import com.ppsstream.tv.ui.components.FullScreenRemoteController
 import com.ppsstream.tv.ui.components.StreamingBrandBadge
 import kotlinx.coroutines.delay
 
@@ -842,6 +842,16 @@ fun LiveTvPanel(
 
 
 private fun selectedNavSafeEffect(isFullScreen: Boolean, showOverlayControls: Boolean): Boolean = isFullScreen
+
+
+data class FullScreenRemoteController(
+    val isFullScreen: Boolean,
+    val isOverlayVisible: Boolean,
+    val showOverlay: () -> Unit,
+    val nextChannel: () -> Unit,
+    val prevChannel: () -> Unit,
+    val onBackPressed: () -> Unit
+)
 
 fun launchStreamingApp(context: Context, app: StreamingApp) {
     val pm = context.packageManager
