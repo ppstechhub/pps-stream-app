@@ -35,6 +35,7 @@ class AppRepository(private val context: Context) {
     private val appsKey = stringPreferencesKey("streaming_apps_json")
     private val sourcesKey = stringPreferencesKey("tv_sources_json")
     private val defaultCatKey = stringPreferencesKey("default_category")
+    private val defaultLaunchPageKey = stringPreferencesKey("default_launch_page")
     private val favsKey = stringPreferencesKey("favourite_urls_json")
     private val deadKey = stringPreferencesKey("dead_stream_urls_json")
     private val watchlistsKey = stringPreferencesKey("custom_watchlists_json")
@@ -63,7 +64,8 @@ class AppRepository(private val context: Context) {
             favouriteUrls = decodeList<String>(prefs[favsKey]),
             deadStreamUrls = decodeList<String>(prefs[deadKey]),
             customWatchlists = decodeList<CustomWatchlist>(prefs[watchlistsKey]),
-            watchlistOrder = decodeList<String>(prefs[watchlistOrderKey])
+            watchlistOrder = decodeList<String>(prefs[watchlistOrderKey]),
+            defaultLaunchPage = prefs[defaultLaunchPageKey] ?: "HOME"
         )
     }
 
@@ -258,6 +260,19 @@ class AppRepository(private val context: Context) {
         }
     }
 
+
+
+    suspend fun saveDefaultCategory(category: String) {
+        context.appDataStore.edit { prefs ->
+            prefs[defaultCatKey] = category.ifBlank { "All" }
+        }
+    }
+
+    suspend fun saveDefaultLaunchPage(page: String) {
+        context.appDataStore.edit { prefs ->
+            prefs[defaultLaunchPageKey] = page.ifBlank { "HOME" }
+        }
+    }
 
     suspend fun saveWatchlistOrder(order: List<String>) {
         context.appDataStore.edit { prefs ->

@@ -54,5 +54,6 @@ data class TvSourceConfig(
     val favouriteUrls: List<String> = emptyList(),
     val deadStreamUrls: List<String> = emptyList(),
     val customWatchlists: List<CustomWatchlist> = emptyList(),
-    val watchlistOrder: List<String> = emptyList()
+    val watchlistOrder: List<String> = emptyList(),
+    val defaultLaunchPage: String = "HOME" // HOME, LIVE_TV, LIVE_TV_FULLSCREEN, APPS, SEARCH, SETTINGS
 )

@@ -117,6 +117,8 @@ private fun PpsStreamApp(
 
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isInitializing by remember { mutableStateOf(true) }
+    var hasAppliedStartupPrefs by remember { mutableStateOf(false) }
     var isFullScreen by remember { mutableStateOf(false) }
 
     var showTvSettings by remember { mutableStateOf(false) }
@@ -143,11 +145,31 @@ private fun PpsStreamApp(
     }
 
     LaunchedEffect(sourceConfig.sources) {
+        isInitializing = true
         if (sourceConfig.sources.isNotEmpty()) {
             channels = repo.loadCachedMergedChannels(sourceConfig.sources, sourceConfig.deadStreamUrls.toSet())
         } else {
             channels = emptyList()
         }
+        if (!hasAppliedStartupPrefs) {
+            selectedCategory = sourceConfig.defaultCategory.ifBlank { "All" }
+            when (sourceConfig.defaultLaunchPage) {
+                "LIVE_TV" -> {
+                    selectedNav = NavDestination.LIVE_TV
+                    isFullScreen = false
+                }
+                "LIVE_TV_FULLSCREEN" -> {
+                    selectedNav = NavDestination.LIVE_TV
+                    isFullScreen = true
+                }
+                "APPS" -> selectedNav = NavDestination.APPS
+                "SEARCH" -> selectedNav = NavDestination.SEARCH
+                "SETTINGS" -> selectedNav = NavDestination.SETTINGS
+                else -> selectedNav = NavDestination.HOME
+            }
+            hasAppliedStartupPrefs = true
+        }
+        isInitializing = false
     }
 
     val localFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -242,15 +264,76 @@ private fun PpsStreamApp(
                 }
             )
 
-            NavDestination.SETTINGS -> Column(
-                modifier = Modifier.fillMaxSize().padding(20.dp),
+            NavDestination.SETTINGS -> {
+                val launchOptions = listOf(
+                    "HOME" to "Home",
+                    "LIVE_TV" to "Live TV (Short View)",
+                    "LIVE_TV_FULLSCREEN" to "Live TV (Full Screen)",
+                    "APPS" to "Apps",
+                    "SEARCH" to "Search",
+                    "SETTINGS" to "Settings"
+                )
+                val availableWatchlists = remember(channels, sourceConfig.customWatchlists, sourceConfig.watchlistOrder) {
+                    com.ppsstream.tv.parser.M3uParser.buildDynamicCategories(
+                        channels,
+                        sourceConfig.customWatchlists,
+                        sourceConfig.watchlistOrder
+                    )
+                }
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text("TV Settings", style = MaterialTheme.typography.headlineSmall)
+                    Text("Configured Sources: ${sourceConfig.sources.size} • Merged Channels: ${channels.size}")
+                    Button(onClick = { showTvSettings = true }) {
+                        Text("Manage Sources", maxLines = 1, softWrap = false)
+                    }
+
+                    HorizontalDivider()
+                    Text("Default Launch Page", style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(launchOptions.size) { idx ->
+                            val (key, label) = launchOptions[idx]
+                            FilterChip(
+                                selected = sourceConfig.defaultLaunchPage == key,
+                                onClick = { scope.launch { repo.saveDefaultLaunchPage(key) } },
+                                label = { Text(label, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+
+                    Text("Default Watchlist", style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(availableWatchlists.size) { idx ->
+                            val cat = availableWatchlists[idx]
+                            FilterChip(
+                                selected = sourceConfig.defaultCategory == cat,
+                                onClick = {
+                                    selectedCategory = cat
+                                    scope.launch { repo.saveDefaultCategory(cat) }
+                                },
+                                label = { Text(cat, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+
+    if (isInitializing && !hasAppliedStartupPrefs) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = androidx.compose.ui.Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("TV Settings", style = MaterialTheme.typography.headlineSmall)
-                Text("Configured Sources: ${sourceConfig.sources.size} • Merged Channels: ${channels.size}")
-                Button(onClick = { showTvSettings = true }) {
-                    Text("Manage Sources", maxLines = 1, softWrap = false)
-                }
+                CircularProgressIndicator()
+                Text("Loading PpsStream TV...", style = MaterialTheme.typography.titleMedium)
             }
         }
     }

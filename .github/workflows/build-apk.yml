@@ -28,11 +28,17 @@ jobs:
           fi
           chmod +x ./gradlew
 
+      - name: Cache persistent debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-ppsstream-v1
+
       - name: Bump Android version for build
         run: |
           RUN_NUM="${{ github.run_number }}"
           sed -i "s/versionCode = .*/versionCode = ${RUN_NUM}/" app/build.gradle.kts
-          sed -i "s/versionName = \".*\"/versionName = \"3.0.${RUN_NUM}\"/" app/build.gradle.kts
+          sed -i "s/versionName = \".*\"/versionName = \"3.3.${RUN_NUM}\"/" app/build.gradle.kts
 
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --stacktrace
@@ -40,5 +46,5 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PpsStreamTV-v3.0.${{ github.run_number }}-debug-apk
+          name: PpsStreamTV-v3.3.${{ github.run_number }}-debug-apk
           path: app/build/outputs/apk/debug/*.apk

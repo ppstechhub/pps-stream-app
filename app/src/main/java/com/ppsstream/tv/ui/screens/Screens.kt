@@ -351,6 +351,7 @@ fun LiveTvPanel(
     }
     var movingWatchlistName by remember { mutableStateOf<String?>(null) }
     val watchlistRowState = rememberLazyListState()
+    val watchlistRequesters = remember { mutableStateMapOf<String, FocusRequester>() }
     var overlayInteractionTick by remember { mutableIntStateOf(0) }
 
     var listSearchQuery by remember(selectedCategory) { mutableStateOf("") }
@@ -786,6 +787,9 @@ fun LiveTvPanel(
                         val isSelected = cat == selectedCategory
                         val isMoving = cat == movingWatchlistName
                         var chipFocused by remember { mutableStateOf(false) }
+                        val chipRequester = remember(cat) {
+                            watchlistRequesters.getOrPut(cat) { FocusRequester() }
+                        }
 
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -795,6 +799,7 @@ fun LiveTvPanel(
                                 else -> MaterialTheme.colorScheme.surfaceContainerHigh
                             },
                             modifier = Modifier
+                                .focusRequester(chipRequester)
                                 .onFocusChanged { chipFocused = it.isFocused }
                                 .focusable()
                                 .border(
