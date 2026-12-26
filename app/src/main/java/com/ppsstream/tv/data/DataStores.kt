@@ -30,6 +30,20 @@ import java.util.UUID
 val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(name = "pps_stream_prefs_v2")
 
 class AppRepository(private val context: Context) {
+
+    companion object {
+        const val DEFAULT_IPTV_ORG_ID = "default_iptv_org_master"
+        val defaultMasterSource = SourceEntry(
+            id = DEFAULT_IPTV_ORG_ID,
+            name = "IPTV-Org Master",
+            url = "https://iptv-org.github.io/iptv/index.m3u",
+            targetLanguage = "All",
+            isLocal = false,
+            userAgent = "VLC/3.0.20 LibVLC/3.0.20",
+            isDefault = true
+        )
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
 
     private val appsKey = stringPreferencesKey("streaming_apps_json")
@@ -40,6 +54,7 @@ class AppRepository(private val context: Context) {
     private val deadKey = stringPreferencesKey("dead_stream_urls_json")
     private val watchlistsKey = stringPreferencesKey("custom_watchlists_json")
     private val watchlistOrderKey = stringPreferencesKey("watchlist_order_json")
+    private val deletedDefaultsKey = stringPreferencesKey("deleted_default_source_ids_json")
 
     private val cacheDir: File
         get() = File(context.filesDir, "source_cache").apply { mkdirs() }
@@ -58,14 +73,23 @@ class AppRepository(private val context: Context) {
     )
 
     val sourceConfigFlow: Flow<TvSourceConfig> = context.appDataStore.data.map { prefs ->
+        val deletedDefaults = decodeList<String>(prefs[deletedDefaultsKey]).toSet()
+        val storedSources = decodeList<SourceEntry>(prefs[sourcesKey])
+        val effectiveSources = buildList {
+            if (DEFAULT_IPTV_ORG_ID !in deletedDefaults && storedSources.none { it.id == DEFAULT_IPTV_ORG_ID || it.url == defaultMasterSource.url }) {
+                add(defaultMasterSource)
+            }
+            addAll(storedSources)
+        }
         TvSourceConfig(
-            sources = decodeList<SourceEntry>(prefs[sourcesKey]),
+            sources = effectiveSources,
             defaultCategory = prefs[defaultCatKey] ?: "All",
             favouriteUrls = decodeList<String>(prefs[favsKey]),
             deadStreamUrls = decodeList<String>(prefs[deadKey]),
             customWatchlists = decodeList<CustomWatchlist>(prefs[watchlistsKey]),
             watchlistOrder = decodeList<String>(prefs[watchlistOrderKey]),
-            defaultLaunchPage = prefs[defaultLaunchPageKey] ?: "HOME"
+            defaultLaunchPage = prefs[defaultLaunchPageKey] ?: "HOME",
+            deletedDefaultSourceIds = deletedDefaults.toList()
         )
     }
 
@@ -94,10 +118,23 @@ class AppRepository(private val context: Context) {
 
     suspend fun deleteSource(sourceId: String) {
         context.appDataStore.edit { prefs ->
+            if (sourceId == DEFAULT_IPTV_ORG_ID) {
+                val deleted = decodeList<String>(prefs[deletedDefaultsKey]).toMutableSet()
+                deleted.add(sourceId)
+                prefs[deletedDefaultsKey] = json.encodeToString(deleted.toList())
+            }
             val updated = decodeList<SourceEntry>(prefs[sourcesKey]).filterNot { it.id == sourceId }
             prefs[sourcesKey] = json.encodeToString(updated)
         }
         runCatching { cacheFileFor(sourceId).delete() }
+    }
+
+    suspend fun restoreDefaultSource() {
+        context.appDataStore.edit { prefs ->
+            val deleted = decodeList<String>(prefs[deletedDefaultsKey]).toMutableSet()
+            deleted.remove(DEFAULT_IPTV_ORG_ID)
+            prefs[deletedDefaultsKey] = json.encodeToString(deleted.toList())
+        }
     }
 
     suspend fun saveLocalSourceContent(name: String, targetLanguage: String, content: String): SourceEntry =
@@ -242,6 +279,17 @@ class AppRepository(private val context: Context) {
     suspend fun deleteWatchlist(watchlistId: String) {
         context.appDataStore.edit { prefs ->
             val updated = decodeList<CustomWatchlist>(prefs[watchlistsKey]).filterNot { it.id == watchlistId }
+            prefs[watchlistsKey] = json.encodeToString(updated)
+        }
+    }
+
+
+    suspend fun removeChannelFromWatchlist(watchlistId: String, streamUrl: String) {
+        context.appDataStore.edit { prefs ->
+            val updated = decodeList<CustomWatchlist>(prefs[watchlistsKey]).map { wl ->
+                if (wl.id != watchlistId) wl
+                else wl.copy(channelUrls = wl.channelUrls.filterNot { it == streamUrl })
+            }
             prefs[watchlistsKey] = json.encodeToString(updated)
         }
     }

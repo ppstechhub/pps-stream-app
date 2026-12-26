@@ -34,7 +34,8 @@ data class SourceEntry(
     val url: String,
     val targetLanguage: String = "Auto",
     val isLocal: Boolean = false,
-    val userAgent: String? = null
+    val userAgent: String? = null,
+    val isDefault: Boolean = false
 )
 
 @Serializable
@@ -55,5 +56,6 @@ data class TvSourceConfig(
     val deadStreamUrls: List<String> = emptyList(),
     val customWatchlists: List<CustomWatchlist> = emptyList(),
     val watchlistOrder: List<String> = emptyList(),
-    val defaultLaunchPage: String = "HOME" // HOME, LIVE_TV, LIVE_TV_FULLSCREEN, APPS, SEARCH, SETTINGS
+    val defaultLaunchPage: String = "HOME", // HOME, LIVE_TV, LIVE_TV_FULLSCREEN, APPS, SEARCH, SETTINGS
+    val deletedDefaultSourceIds: List<String> = emptyList()
 )

@@ -336,6 +336,7 @@ fun LiveTvPanel(
     watchlistOrder: List<String> = emptyList(),
     onSaveWatchlistOrder: (List<String>) -> Unit = {},
     onToggleChannelInWatchlist: (watchlistId: String, streamUrl: String) -> Unit,
+    onRemoveChannelFromWatchlist: (watchlistId: String, streamUrl: String) -> Unit = { id, url -> onToggleChannelInWatchlist(id, url) },
     selectedCategory: String,
     onSelectCategory: (String) -> Unit,
     lastPlayingStreamUrl: String?,
@@ -1117,7 +1118,7 @@ fun LiveTvPanel(
                                 val currentCustomWl = customWatchlists.firstOrNull { it.name.equals(selectedCategory, ignoreCase = true) }
                                 if (currentCustomWl != null && ch.streamUrl in currentCustomWl.channelUrls) {
                                     TvControlButton(
-                                        onClick = { onToggleChannelInWatchlist(currentCustomWl.id, ch.streamUrl) },
+                                        onClick = { onRemoveChannelFromWatchlist(currentCustomWl.id, ch.streamUrl) },
                                         contentDescription = "Remove from Watchlist",
                                         icon = Icons.Default.DeleteOutline,
                                         tint = Color(0xFFEF4444),

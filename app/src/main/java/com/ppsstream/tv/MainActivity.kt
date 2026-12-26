@@ -15,7 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ppsstream.tv.data.AppRepository
@@ -251,6 +251,7 @@ private fun PpsStreamApp(
                 watchlistOrder = sourceConfig.watchlistOrder,
                 onSaveWatchlistOrder = { order -> scope.launch { repo.saveWatchlistOrder(order) } },
                 onToggleChannelInWatchlist = { id, url -> scope.launch { repo.toggleChannelInWatchlist(id, url) } },
+                onRemoveChannelFromWatchlist = { id, url -> scope.launch { repo.removeChannelFromWatchlist(id, url) } },
                 selectedCategory = selectedCategory,
                 onSelectCategory = { selectedCategory = it },
                 lastPlayingStreamUrl = lastPlayingStreamUrl,
