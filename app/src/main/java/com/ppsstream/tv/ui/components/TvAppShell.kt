@@ -1,24 +1,4 @@
 
-val PpsStreamDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF38BDF8),
-    onPrimary = Color(0xFF06131F),
-    primaryContainer = Color(0xFF0C4A6E),
-    onPrimaryContainer = Color(0xFFE0F2FE),
-    secondary = Color(0xFFF59E0B),
-    onSecondary = Color(0xFF1A1203),
-    secondaryContainer = Color(0xFF1E293B),
-    onSecondaryContainer = Color(0xFFF8FAFC),
-    background = Color(0xFF090D16),
-    onBackground = Color(0xFFF8FAFC),
-    surface = Color(0xFF0F172A),
-    onSurface = Color(0xFFF8FAFC),
-    surfaceVariant = Color(0xFF1E293B),
-    onSurfaceVariant = Color(0xFFCBD5E1),
-    surfaceContainerLow = Color(0xFF0D1424),
-    surfaceContainerHigh = Color(0xFF1E293B),
-    outline = Color(0xFF475569)
-)
-
 package com.ppsstream.tv.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
@@ -46,6 +26,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
+
+val PpsStreamDarkColorScheme = darkColorScheme(
+    primary = Color(0xFF38BDF8),
+    onPrimary = Color(0xFF06131F),
+    primaryContainer = Color(0xFF0C4A6E),
+    onPrimaryContainer = Color(0xFFE0F2FE),
+    secondary = Color(0xFFF59E0B),
+    onSecondary = Color(0xFF1A1203),
+    secondaryContainer = Color(0xFF1E293B),
+    onSecondaryContainer = Color(0xFFF8FAFC),
+    background = Color(0xFF090D16),
+    onBackground = Color(0xFFF8FAFC),
+    surface = Color(0xFF0F172A),
+    onSurface = Color(0xFFF8FAFC),
+    surfaceVariant = Color(0xFF1E293B),
+    onSurfaceVariant = Color(0xFFCBD5E1),
+    surfaceContainerLow = Color(0xFF0D1424),
+    surfaceContainerHigh = Color(0xFF1E293B),
+    outline = Color(0xFF475569)
+)
 
 enum class NavDestination(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
