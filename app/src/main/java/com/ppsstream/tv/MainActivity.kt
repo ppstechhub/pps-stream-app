@@ -23,6 +23,7 @@ import com.ppsstream.tv.model.Channel
 import com.ppsstream.tv.model.SourceEntry
 import com.ppsstream.tv.model.TvSourceConfig
 import com.ppsstream.tv.ui.components.*
+import com.ppsstream.tv.ui.components.PpsStreamDarkColorScheme
 import com.ppsstream.tv.ui.screens.FullScreenRemoteController
 import com.ppsstream.tv.ui.screens.*
 import kotlinx.coroutines.flow.first
