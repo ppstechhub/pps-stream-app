@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
             defaultHandler?.uncaughtException(thread, throwable)
         }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = PpsStreamDarkColorScheme) {
                 PpsStreamApp(onRegisterController = { registerFullScreenController(it) }, onRegisterBackgroundPause = { registerBackgroundPause(it) })
             }
         }
@@ -186,6 +186,7 @@ private fun PpsStreamApp(
             isSyncingSources = true
             statusMessage = "Syncing default playlist channels..."
             val (merged, ok) = repo.syncAllSources(persisted.sources)
+            repo.markSourceSyncedOnce(persisted.sources)
             channels = merged
             isSyncingSources = false
             statusMessage = "Synced $ok/${persisted.sources.size} sources (${merged.size} channels)"
@@ -261,6 +262,14 @@ private fun PpsStreamApp(
                 onSaveWatchlistOrder = { order -> scope.launch { repo.saveWatchlistOrder(order) } },
                 onToggleChannelInWatchlist = { id, url -> scope.launch { repo.toggleChannelInWatchlist(id, url) } },
                 onRemoveChannelFromWatchlist = { id, url -> scope.launch { repo.removeChannelFromWatchlist(id, url) } },
+                onReorderChannelInWatchlist = { id, url, delta -> scope.launch { repo.reorderChannelInWatchlist(id, url, delta) } },
+                onAddManualChannelToWatchlist = { name, url, wlId, ua ->
+                    scope.launch {
+                        repo.addManualChannelToWatchlist(name, url, wlId, ua)
+                        channels = repo.loadCachedMergedChannels(sourceConfig.sources, sourceConfig.deadStreamUrls.toSet())
+                        statusMessage = "Added $name to watchlist"
+                    }
+                },
                 selectedCategory = selectedCategory,
                 onSelectCategory = { selectedCategory = it },
                 lastPlayingStreamUrl = lastPlayingStreamUrl,

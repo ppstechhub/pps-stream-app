@@ -337,6 +337,8 @@ fun LiveTvPanel(
     onSaveWatchlistOrder: (List<String>) -> Unit = {},
     onToggleChannelInWatchlist: (watchlistId: String, streamUrl: String) -> Unit,
     onRemoveChannelFromWatchlist: (watchlistId: String, streamUrl: String) -> Unit = { id, url -> onToggleChannelInWatchlist(id, url) },
+    onReorderChannelInWatchlist: (watchlistId: String, streamUrl: String, delta: Int) -> Unit = { _, _, _ -> },
+    onAddManualChannelToWatchlist: (name: String, streamUrl: String, watchlistId: String?, userAgent: String?) -> Unit = { _, _, _, _ -> },
     selectedCategory: String,
     onSelectCategory: (String) -> Unit,
     lastPlayingStreamUrl: String?,
@@ -375,6 +377,8 @@ fun LiveTvPanel(
     var hideOffline by remember { mutableStateOf(true) }
     var onlyOffline by remember { mutableStateOf(false) }
     var showNewWatchlistDialog by remember { mutableStateOf(false) }
+    var showAddIptvLinkDialog by remember { mutableStateOf(false) }
+    val channelListState = rememberLazyListState()
     var channelForWatchlist by remember { mutableStateOf<Channel?>(null) }
 
     val filtered = remember(channels, selectedCategory, favouriteUrls, deadStreamUrls, customWatchlists, listSearchQuery, hideOffline, onlyOffline) {
@@ -653,6 +657,17 @@ fun LiveTvPanel(
                 WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars())
             }
             showOverlayControls = true
+            val activeUrl = currentChannelUrl
+            if (activeUrl != null) {
+                val chIdx = filtered.indexOfFirst { it.streamUrl == activeUrl }
+                if (chIdx >= 0) {
+                    runCatching { channelListState.requestScrollToItem(chIdx) }
+                }
+            }
+            val catIdx = categories.indexOf(selectedCategory)
+            if (catIdx >= 0) {
+                runCatching { watchlistRowState.requestScrollToItem(catIdx) }
+            }
         }
         onDispose {}
     }
@@ -974,6 +989,13 @@ fun LiveTvPanel(
                     }
                 }
                 TvControlButton(
+                    onClick = { showAddIptvLinkDialog = true },
+                    contentDescription = "Add Channel Link",
+                    icon = Icons.Default.AddLink,
+                    tint = Color(0xFF38BDF8),
+                    sizeDp = 36
+                )
+                TvControlButton(
                     onClick = { showNewWatchlistDialog = true },
                     contentDescription = "New Watchlist",
                     icon = Icons.Default.PlaylistAdd,
@@ -1090,7 +1112,7 @@ fun LiveTvPanel(
                 )
             }
 
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(state = channelListState, modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(filtered, key = { idx, ch -> "$idx-${ch.streamUrl}" }) { _, ch ->
                     val isFav = ch.streamUrl in favouriteUrls
                     val isPlayingCh = ch.streamUrl == activeChannel?.streamUrl
@@ -1117,6 +1139,20 @@ fun LiveTvPanel(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 val currentCustomWl = customWatchlists.firstOrNull { it.name.equals(selectedCategory, ignoreCase = true) }
                                 if (currentCustomWl != null && ch.streamUrl in currentCustomWl.channelUrls) {
+                                    TvControlButton(
+                                        onClick = { onReorderChannelInWatchlist(currentCustomWl.id, ch.streamUrl, -1) },
+                                        contentDescription = "Move Channel Up",
+                                        icon = Icons.Default.ArrowUpward,
+                                        tint = Color(0xFFFBBF24),
+                                        sizeDp = 32
+                                    )
+                                    TvControlButton(
+                                        onClick = { onReorderChannelInWatchlist(currentCustomWl.id, ch.streamUrl, 1) },
+                                        contentDescription = "Move Channel Down",
+                                        icon = Icons.Default.ArrowDownward,
+                                        tint = Color(0xFFFBBF24),
+                                        sizeDp = 32
+                                    )
                                     TvControlButton(
                                         onClick = { onRemoveChannelFromWatchlist(currentCustomWl.id, ch.streamUrl) },
                                         contentDescription = "Remove from Watchlist",

@@ -340,6 +340,26 @@ class AppRepository(private val context: Context) {
     }
 
 
+
+    suspend fun reorderChannelInWatchlist(watchlistId: String, streamUrl: String, delta: Int) {
+        context.appDataStore.edit { prefs ->
+            val updated = decodeList<CustomWatchlist>(prefs[watchlistsKey]).map { wl ->
+                if (wl.id != watchlistId) wl
+                else {
+                    val list = wl.channelUrls.toMutableList()
+                    val idx = list.indexOf(streamUrl)
+                    val newIdx = idx + delta
+                    if (idx != -1 && newIdx in list.indices) {
+                        val item = list.removeAt(idx)
+                        list.add(newIdx, item)
+                    }
+                    wl.copy(channelUrls = list)
+                }
+            }
+            prefs[watchlistsKey] = json.encodeToString(updated)
+        }
+    }
+
     suspend fun removeChannelFromWatchlist(watchlistId: String, streamUrl: String) {
         context.appDataStore.edit { prefs ->
             val updated = decodeList<CustomWatchlist>(prefs[watchlistsKey]).map { wl ->
@@ -351,8 +371,18 @@ class AppRepository(private val context: Context) {
     }
 
 
+    private fun syncedMarkerFile(sourceId: String) = File(cacheDir, "$sourceId.synced")
+
     fun hasMissingCache(sources: List<SourceEntry>): Boolean =
-        sources.any { !it.isLocal && !cacheFileFor(it.id).exists() }
+        sources.any { src ->
+            !src.isLocal && !cacheFileFor(src.id).exists() && !syncedMarkerFile(src.id).exists()
+        }
+
+    fun markSourceSyncedOnce(sources: List<SourceEntry>) {
+        sources.filter { !it.isLocal }.forEach { src ->
+            runCatching { syncedMarkerFile(src.id).writeText("1") }
+        }
+    }
 
     suspend fun addChannelToWatchlist(watchlistId: String, streamUrl: String) {
         val cleanUrl = streamUrl.trim()
