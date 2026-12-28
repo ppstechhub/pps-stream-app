@@ -397,7 +397,11 @@ fun LiveTvPanel(
         val base = when {
             selectedCategory == "All" -> channels
             selectedCategory == "Favourite" -> channels.filter { it.streamUrl in favouriteUrls }
-            matchedWatchlist != null -> channels.filter { it.streamUrl in matchedWatchlist.channelUrls }
+            matchedWatchlist != null -> {
+                val orderMap = matchedWatchlist.channelUrls.mapIndexed { idx, u -> u.trim().lowercase() to idx }.toMap()
+                channels.filter { it.streamUrl.trim().lowercase() in orderMap }
+                    .sortedBy { orderMap[it.streamUrl.trim().lowercase()] ?: Int.MAX_VALUE }
+            }
             else -> channels.filter {
                 it.language.equals(selectedCategory, ignoreCase = true) ||
                     it.group.equals(selectedCategory, ignoreCase = true)
@@ -627,17 +631,22 @@ fun LiveTvPanel(
         onDispose { onRemoteControllerChanged(null) }
     }
 
-    LaunchedEffect(isFullScreen, showOverlayControls, overlayInteractionTick) {
+    LaunchedEffect(isFullScreen, showOverlayControls) {
         if (isFullScreen) {
             if (showOverlayControls) {
                 delay(120)
                 runCatching { playPauseFocus.requestFocus() }
-                delay(8000)
-                showOverlayControls = false
             } else {
                 delay(120)
                 runCatching { playerSurfaceFocus.requestFocus() }
             }
+        }
+    }
+
+    LaunchedEffect(isFullScreen, showOverlayControls, overlayInteractionTick) {
+        if (isFullScreen && showOverlayControls) {
+            delay(8000)
+            showOverlayControls = false
         }
     }
 
@@ -795,7 +804,6 @@ fun LiveTvPanel(
                             .height(22.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .onFocusChanged { trackFocused = it.isFocused }
-                            .focusable()
                             .border(
                                 width = if (trackFocused) 1.5.dp else 0.dp,
                                 color = if (trackFocused) Color(0xFF38BDF8) else Color.Transparent,
@@ -1082,7 +1090,7 @@ fun LiveTvPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFFCBD5E1), modifier = Modifier.size(18.dp))
                     Text(
                         text = if (listSearchQuery.isBlank()) "Search $selectedCategory (press OK to type)" else listSearchQuery,
                         maxLines = 1,
@@ -1100,7 +1108,7 @@ fun LiveTvPanel(
                     value = listSearchQuery,
                     onValueChange = { listSearchQuery = it },
                     placeholder = { Text("Search $selectedCategory channels...", maxLines = 1) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFFCBD5E1)) },
                     trailingIcon = {
                         IconButton(onClick = {
                             isSearchEditing = false

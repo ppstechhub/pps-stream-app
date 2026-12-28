@@ -52,7 +52,9 @@ class MainActivity : ComponentActivity() {
             val isRepeat = (event?.repeatCount ?: 0) > 0
             when (keyCode) {
                 KeyEvent.KEYCODE_BACK -> {
-                    if (!isRepeat) ctrl.onBackPressed()
+                    if (!isRepeat) {
+                        ctrl.onBackPressed()
+                    }
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
@@ -450,8 +452,9 @@ private fun PpsStreamApp(
                 scope.launch {
                     val saved = repo.upsertSource(SourceEntry(id = "", name = name, url = url, targetLanguage = lang, userAgent = ua))
                     repo.fetchSource(saved)
-                    val updated = sourceConfig.sources + saved
-                    channels = repo.loadCachedMergedChannels(updated, sourceConfig.deadStreamUrls.toSet())
+                    val updated = (sourceConfig.sources.filterNot { it.id == saved.id } + saved)
+                    val (merged, _) = repo.syncAllSources(updated)
+                    channels = merged
                 }
             },
             onEditSource = { entry ->

@@ -193,9 +193,16 @@ class AppRepository(private val context: Context) {
                 successCount++
             }
             val file = cacheFileFor(src.id)
-            if (file.exists()) {
-                val parsed = M3uParser.parse(file.readText(), src.targetLanguage, src.name, src.userAgent, src.url)
+            val parsed = if (file.exists()) {
+                M3uParser.parse(file.readText(), src.targetLanguage, src.name, src.userAgent, src.url)
+            } else {
+                emptyList()
+            }
+            if (parsed.isNotEmpty()) {
                 merged.addAll(parsed)
+            } else if (!src.isLocal && src.url.startsWith("http", ignoreCase = true)) {
+                val fallback = M3uParser.parse("#EXTM3U\n", src.targetLanguage, src.name, src.userAgent, src.url)
+                merged.addAll(fallback)
             }
         }
         val manual = loadManualChannels()
@@ -344,12 +351,13 @@ class AppRepository(private val context: Context) {
 
 
     suspend fun reorderChannelInWatchlist(watchlistId: String, streamUrl: String, delta: Int) {
+        val targetUrl = streamUrl.trim()
         context.appDataStore.edit { prefs ->
             val updated = decodeList<CustomWatchlist>(prefs[watchlistsKey]).map { wl ->
                 if (wl.id != watchlistId) wl
                 else {
-                    val list = wl.channelUrls.toMutableList()
-                    val idx = list.indexOf(streamUrl)
+                    val list = wl.channelUrls.map { it.trim() }.toMutableList()
+                    val idx = list.indexOfFirst { it.equals(targetUrl, ignoreCase = true) }
                     val newIdx = idx + delta
                     if (idx != -1 && newIdx in list.indices) {
                         val item = list.removeAt(idx)
