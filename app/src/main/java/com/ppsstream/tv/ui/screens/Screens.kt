@@ -399,8 +399,14 @@ fun LiveTvPanel(
             selectedCategory == "Favourite" -> channels.filter { it.streamUrl in favouriteUrls }
             matchedWatchlist != null -> {
                 val orderMap = matchedWatchlist.channelUrls.mapIndexed { idx, u -> u.trim().lowercase() to idx }.toMap()
-                channels.filter { it.streamUrl.trim().lowercase() in orderMap }
-                    .sortedBy { orderMap[it.streamUrl.trim().lowercase()] ?: Int.MAX_VALUE }
+                channels.filter {
+                    it.streamUrl.trim().lowercase() in orderMap ||
+                        it.group.equals(matchedWatchlist.name, ignoreCase = true) ||
+                        it.language.equals(matchedWatchlist.name, ignoreCase = true)
+                }.sortedWith(
+                    compareBy<Channel> { orderMap[it.streamUrl.trim().lowercase()] ?: Int.MAX_VALUE }
+                        .thenBy { it.name.lowercase() }
+                )
             }
             else -> channels.filter {
                 it.language.equals(selectedCategory, ignoreCase = true) ||
@@ -983,7 +989,11 @@ fun LiveTvPanel(
                                     val baseList = when {
                                         cat == "All" -> channels
                                         cat == "Favourite" -> channels.filter { it.streamUrl in favouriteUrls }
-                                        wl != null -> channels.filter { it.streamUrl in wl.channelUrls }
+                                        wl != null -> channels.filter {
+                                            it.streamUrl in wl.channelUrls ||
+                                                it.group.equals(wl.name, ignoreCase = true) ||
+                                                it.language.equals(wl.name, ignoreCase = true)
+                                        }
                                         else -> channels.filter {
                                             it.language.equals(cat, ignoreCase = true) ||
                                                 it.group.equals(cat, ignoreCase = true)
@@ -1375,5 +1385,159 @@ fun launchStreamingApp(context: Context, app: StreamingApp) {
         context.startActivity(intent)
     } else if (!app.launchUrl.isNullOrBlank()) {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.launchUrl)))
+    }
+}
+
+@Composable
+fun AboutScreen() {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val tabs = listOf("About App", "How to Use")
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF090D16))
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            text = "About PpsStream TV",
+            style = MaterialTheme.typography.headlineSmall,
+            color = Color(0xFFF8FAFC),
+            fontWeight = FontWeight.Bold
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            tabs.forEachIndexed { idx, label ->
+                var focused by remember { mutableStateOf(false) }
+                val isSelected = selectedTab == idx
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { selectedTab = idx },
+                    label = {
+                        Text(
+                            text = label,
+                            color = if (focused) Color.Black else if (isSelected) Color.White else Color(0xFFE2E8F0),
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = if (focused) Color(0xFF38BDF8) else Color(0xFF1E293B),
+                        selectedContainerColor = if (focused) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                        labelColor = Color(0xFFE2E8F0),
+                        selectedLabelColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .onFocusChanged { focused = it.isFocused }
+                        .border(
+                            width = if (focused) 2.dp else 1.dp,
+                            color = if (focused) Color(0xFFFDE047) else if (isSelected) Color(0xFF38BDF8) else Color(0xFF334155),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                )
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (selectedTab == 0) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("PpsStream TV", style = MaterialTheme.typography.titleLarge, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                            Text("Version 3.17 • Android Mobile & Android TV", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFCBD5E1))
+                            Text(
+                                "A fast, TV-first IPTV and streaming launcher built with Kotlin, Jetpack Compose, and AndroidX Media3 ExoPlayer. Supports multi-channel .m3u playlists, direct single-stream .m3u8 links, local storage playlist imports, custom watchlists, and D-pad remote navigation.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFE2E8F0)
+                            )
+                        }
+                    }
+                }
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("Key Features", style = MaterialTheme.typography.titleMedium, color = Color(0xFFF8FAFC), fontWeight = FontWeight.SemiBold)
+                            Text("• Built-in default IPTV-Org master source (configured in assets/default_sources.properties and deletable)", color = Color(0xFFCBD5E1))
+                            Text("• Direct .m3u8 single-channel URL support (synthesized automatically as playable channels)", color = Color(0xFFCBD5E1))
+                            Text("• Local .m3u / .m3u8 file import from device Downloads / storage", color = Color(0xFFCBD5E1))
+                            Text("• Custom watchlists with channel counts, reordering (Up/Down), and Favourite toggles", color = Color(0xFFCBD5E1))
+                            Text("• High-contrast dark theme designed for TV remotes and phones", color = Color(0xFFCBD5E1))
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("1. Adding Remote Playlists & Single .m3u8 Links", style = MaterialTheme.typography.titleMedium, color = Color(0xFF38BDF8), fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Go to Settings → Manage Sources → Add Source. Enter a Source Name, paste your .m3u or direct .m3u8 URL (e.g. http://.../index.m3u8), pick your target watchlist under Assign to List, and press Save. Single-stream .m3u8 links are automatically added as 1 playable channel.",
+                                color = Color(0xFFE2E8F0)
+                            )
+                        }
+                    }
+                }
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("2. Importing a Local .m3u File", style = MaterialTheme.typography.titleMedium, color = Color(0xFF38BDF8), fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Copy your .m3u file into your device Downloads folder. Open Settings → Manage Sources → Add Source, enter a Source Name and target list, then tap 'Pick Local .m3u File Instead' to import it directly without a web URL.",
+                                color = Color(0xFFE2E8F0)
+                            )
+                        }
+                    }
+                }
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("3. Managing Watchlists & TV Remote Controls", style = MaterialTheme.typography.titleMedium, color = Color(0xFF38BDF8), fontWeight = FontWeight.SemiBold)
+                            Text("• Use Up/Down arrows on custom watchlist channels to change their order.", color = Color(0xFFCBD5E1))
+                            Text("• Use Add to Watchlist and Favourite icons to organize channels.", color = Color(0xFFCBD5E1))
+                            Text("• In Fullscreen Live TV: press OK to show/hide controls, Left/Right to navigate controls (Previous, Play/Pause, Next, Mute, Boost, Exit Fullscreen), and Back to hide controls or exit fullscreen.", color = Color(0xFFCBD5E1))
+                        }
+                    }
+                }
+            }
+        }
     }
 }

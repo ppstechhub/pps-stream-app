@@ -52,7 +52,8 @@ enum class NavDestination(val label: String, val icon: ImageVector) {
     SEARCH("Search", Icons.Default.Search),
     LIVE_TV("Live TV", Icons.Default.LiveTv),
     APPS("Apps", Icons.Default.Apps),
-    SETTINGS("Settings", Icons.Default.Settings)
+    SETTINGS("Settings", Icons.Default.Settings),
+    ABOUT("About", Icons.Default.Info)
 }
 
 @Composable
