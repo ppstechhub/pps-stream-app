@@ -409,6 +409,7 @@ private fun PpsStreamApp(
                     }
                 }
             }
+                NavDestination.ABOUT -> AboutScreen()
         }
     }
 
