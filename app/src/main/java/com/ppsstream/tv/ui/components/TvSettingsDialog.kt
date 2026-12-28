@@ -171,9 +171,6 @@ private fun SourceFormDialog(
         containerColor = Color(0xFF0F172A),
         titleContentColor = Color(0xFFF8FAFC),
         textContentColor = Color(0xFFE2E8F0),
-        containerColor = Color(0xFF0F172A),
-        titleContentColor = Color(0xFFF8FAFC),
-        textContentColor = Color(0xFFE2E8F0),
         title = { Text(if (existing == null) "Add Source Link" else "Edit Source Link", color = Color(0xFFF8FAFC)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -215,7 +212,7 @@ private fun SourceFormDialog(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Assign to List:", style = MaterialTheme.typography.labelMedium)
+                Text("Assign to List:", style = MaterialTheme.typography.labelMedium, color = Color(0xFFCBD5E1))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(languages) { lang ->
                         FilterChip(
