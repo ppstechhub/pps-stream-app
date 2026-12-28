@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -20,7 +21,10 @@ fun AddStreamingAppDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Streaming App") },
+        containerColor = Color(0xFF0F172A),
+        titleContentColor = Color(0xFFF8FAFC),
+        textContentColor = Color(0xFFE2E8F0),
+        title = { Text("Add Streaming App", color = Color(0xFFF8FAFC)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(

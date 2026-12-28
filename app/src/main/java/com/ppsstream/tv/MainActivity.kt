@@ -326,7 +326,10 @@ private fun PpsStreamApp(
                 ) {
                     Text("TV Settings", style = MaterialTheme.typography.headlineSmall, color = Color(0xFFF8FAFC))
                     Text("Configured Sources: ${sourceConfig.sources.size} • Merged Channels: ${channels.size}", color = Color(0xFFCBD5E1))
-                    Button(onClick = { showTvSettings = true }) {
+                    Button(
+                        onClick = { showTvSettings = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7), contentColor = Color.White)
+                    ) {
                         Text("Manage Sources", maxLines = 1, softWrap = false)
                     }
 

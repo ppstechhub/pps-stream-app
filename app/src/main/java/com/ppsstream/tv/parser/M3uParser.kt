@@ -36,7 +36,8 @@ object M3uParser {
         content: String,
         targetLanguage: String = "Auto",
         sourceName: String = "",
-        userAgent: String? = null
+        userAgent: String? = null,
+        sourceUrl: String = ""
     ): List<Channel> {
         val result = mutableListOf<Channel>()
         val lines = content.lines().map { it.trim() }.filter { it.isNotEmpty() }
@@ -88,6 +89,47 @@ object M3uParser {
                 rawLang = ""
                 tvgId = ""
                 tvgCountry = ""
+            }
+        }
+
+        // Fallback for single-channel HLS / direct .m3u8 stream URLs (no #EXTINF entries)
+        if (result.isEmpty() && sourceUrl.isNotBlank()) {
+            val trimmedUrl = sourceUrl.trim()
+            val looksLikeHls = content.contains("#EXTM3U", ignoreCase = true) ||
+                content.contains("#EXT-X-STREAM-INF", ignoreCase = true) ||
+                content.contains("#EXT-X-TARGETDURATION", ignoreCase = true) ||
+                content.contains(".ts", ignoreCase = true) ||
+                content.contains(".m4s", ignoreCase = true) ||
+                trimmedUrl.contains(".m3u8", ignoreCase = true)
+            if (looksLikeHls && (trimmedUrl.startsWith("http://", true) || trimmedUrl.startsWith("https://", true))) {
+                val forced = targetLanguage.trim()
+                val label = sourceName.trim().ifBlank {
+                    trimmedUrl.substringBeforeLast("/").substringAfterLast("/").replace("_", " ").ifBlank { "Stream" }
+                }
+                val lang = if (forced.isNotBlank() && !forced.equals("Auto", true) && !forced.equals("All", true)) {
+                    forced
+                } else {
+                    detectStrictLanguage(label, "", "", "", "")
+                }
+                val group = if (forced.isNotBlank() && !forced.equals("Auto", true) && !forced.equals("All", true)) {
+                    forced
+                } else if (lang != "Other") {
+                    lang
+                } else {
+                    "Custom"
+                }
+                result.add(
+                    Channel(
+                        number = 0,
+                        name = label,
+                        logoUrl = null,
+                        group = group,
+                        language = lang,
+                        streamUrl = trimmedUrl,
+                        sourceName = sourceName.ifBlank { label },
+                        userAgent = userAgent?.takeIf { it.isNotBlank() } ?: "VLC/3.0.20 LibVLC/3.0.20"
+                    )
+                )
             }
         }
         return result

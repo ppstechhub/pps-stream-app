@@ -110,16 +110,18 @@ fun HomeScreen(
                         .focusable()
                         .border(if (liveFocused) 2.dp else 0.dp, if (liveFocused) Color(0xFF38BDF8) else Color.Transparent, RoundedCornerShape(16.dp))
                         .clickable(onClick = onOpenLiveTv),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F2942), contentColor = Color(0xFFF8FAFC)),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.LiveTv, contentDescription = null, modifier = Modifier.size(34.dp))
+                        Icon(Icons.Default.LiveTv, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(34.dp))
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text("Live TV", style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)
+                            Text("Live TV", style = MaterialTheme.typography.titleLarge, color = Color(0xFFF8FAFC), maxLines = 1, softWrap = false)
                             Text(
                                 text = if (sourceConfig.sources.isNotEmpty()) "$channelCount channels ready" else "Tap to add sources",
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFCBD5E1),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -134,12 +136,13 @@ fun HomeScreen(
                         .focusable()
                         .border(if (settingsFocused) 2.dp else 0.dp, if (settingsFocused) Color(0xFF38BDF8) else Color.Transparent, RoundedCornerShape(16.dp))
                         .clickable(onClick = onOpenTvSettings),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF162033), contentColor = Color(0xFFF8FAFC)),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Default.SettingsInputComponent, contentDescription = null)
-                        Text("TV Settings", style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
-                        Text("${sourceConfig.sources.size} sources", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        Icon(Icons.Default.SettingsInputComponent, contentDescription = null, tint = Color(0xFFFBBF24))
+                        Text("TV Settings", style = MaterialTheme.typography.titleSmall, color = Color(0xFFF8FAFC), maxLines = 1, softWrap = false)
+                        Text("${sourceConfig.sources.size} sources", style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1), maxLines = 1)
                     }
                 }
             }
@@ -147,7 +150,7 @@ fun HomeScreen(
 
         if (recentApps.isNotEmpty()) {
             item {
-                Text("Recently Watched Streaming", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text("Recently Watched Streaming", style = MaterialTheme.typography.titleMedium, color = Color(0xFFF8FAFC), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(recentApps.take(5), key = { it.id }) { app ->
@@ -163,7 +166,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("All Streaming Apps", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text("All Streaming Apps", style = MaterialTheme.typography.titleMedium, color = Color(0xFFF8FAFC), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 TextButton(onClick = onOpenAddApp) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
@@ -197,7 +200,7 @@ fun AppsGridScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("All Streaming Apps", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Text("All Streaming Apps", style = MaterialTheme.typography.titleLarge, color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold, maxLines = 1)
             Button(onClick = onOpenAddApp) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -226,6 +229,10 @@ private fun StreamingAppGridCard(app: StreamingApp, modifier: Modifier, onClick:
             .focusable()
             .border(if (focused) 2.dp else 0.dp, if (focused) Color(0xFF38BDF8) else Color.Transparent, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = if (focused) Color(0xFF1E3A5F) else Color(0xFF111827),
+            contentColor = Color(0xFFF8FAFC)
+        ),
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(
@@ -239,6 +246,8 @@ private fun StreamingAppGridCard(app: StreamingApp, modifier: Modifier, onClick:
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
+                color = Color(0xFFF8FAFC),
+                fontWeight = FontWeight.Medium,
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -272,15 +281,17 @@ fun SearchScreen(
         }
         items(matchingChannels.take(25)) { ch ->
             ListItem(
-                headlineContent = { Text("${ch.number}. ${ch.name}") },
-                supportingContent = { Text(ch.group) },
+                colors = ListItemDefaults.colors(containerColor = Color(0xFF111827), headlineColor = Color(0xFFF8FAFC), supportingColor = Color(0xFF94A3B8)),
+                headlineContent = { Text("${ch.number}. ${ch.name}", color = Color(0xFFF8FAFC)) },
+                supportingContent = { Text(ch.group, color = Color(0xFF94A3B8)) },
                 modifier = Modifier.focusable().clickable { onSelectChannel(ch) }
             )
         }
         items(matchingApps) { app ->
             ListItem(
                 leadingContent = { StreamingBrandBadge(name = app.name, packageName = app.packageName, size = 36.dp) },
-                headlineContent = { Text(app.name) },
+                colors = ListItemDefaults.colors(containerColor = Color(0xFF111827), headlineColor = Color(0xFFF8FAFC)),
+                headlineContent = { Text(app.name, color = Color(0xFFF8FAFC)) },
                 modifier = Modifier.focusable().clickable { onLaunchApp(app) }
             )
         }
@@ -1119,11 +1130,17 @@ fun LiveTvPanel(
                     var rowFocused by remember { mutableStateOf(false) }
 
                     ListItem(
+                        colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
+                            headlineColor = Color(0xFFF8FAFC),
+                            supportingColor = Color(0xFF94A3B8)
+                        ),
                         headlineContent = {
                             Text(
                                 text = "${ch.number}. ${ch.name}",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                color = Color(0xFFF8FAFC),
                                 fontWeight = if (isPlayingCh) FontWeight.Bold else FontWeight.Normal
                             )
                         },
@@ -1281,7 +1298,10 @@ fun LiveTvPanel(
         var newName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showNewWatchlistDialog = false },
-            title = { Text("Create Watchlist") },
+            containerColor = Color(0xFF0F172A),
+            titleContentColor = Color(0xFFF8FAFC),
+            textContentColor = Color(0xFFE2E8F0),
+            title = { Text("Create Watchlist", color = Color(0xFFF8FAFC)) },
             text = {
                 OutlinedTextField(
                     value = newName,
@@ -1314,7 +1334,10 @@ fun LiveTvPanel(
     channelForWatchlist?.let { targetCh ->
         AlertDialog(
             onDismissRequest = { channelForWatchlist = null },
-            title = { Text("Add to Watchlist") },
+            containerColor = Color(0xFF0F172A),
+            titleContentColor = Color(0xFFF8FAFC),
+            textContentColor = Color(0xFFE2E8F0),
+            title = { Text("Add to Watchlist", color = Color(0xFFF8FAFC)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(targetCh.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

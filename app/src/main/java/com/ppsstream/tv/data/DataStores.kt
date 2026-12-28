@@ -194,7 +194,8 @@ class AppRepository(private val context: Context) {
             }
             val file = cacheFileFor(src.id)
             if (file.exists()) {
-                merged.addAll(M3uParser.parse(file.readText(), src.targetLanguage, src.name, src.userAgent))
+                val parsed = M3uParser.parse(file.readText(), src.targetLanguage, src.name, src.userAgent, src.url)
+                merged.addAll(parsed)
             }
         }
         val manual = loadManualChannels()
@@ -246,7 +247,8 @@ class AppRepository(private val context: Context) {
             for (src in sources) {
                 val file = cacheFileFor(src.id)
                 if (file.exists()) {
-                    merged.addAll(M3uParser.parse(file.readText(), src.targetLanguage, src.name, src.userAgent))
+                    val parsed = M3uParser.parse(file.readText(), src.targetLanguage, src.name, src.userAgent, src.url)
+                merged.addAll(parsed)
                 }
             }
             val manual = loadManualChannels()

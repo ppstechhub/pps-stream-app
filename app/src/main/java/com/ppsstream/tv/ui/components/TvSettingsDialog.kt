@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -39,6 +40,9 @@ fun TvSettingsManagerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Color(0xFF0F172A),
+        titleContentColor = Color(0xFFF8FAFC),
+        textContentColor = Color(0xFFE2E8F0),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -84,7 +88,10 @@ fun TvSettingsManagerDialog(
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(sources, key = { it.id }) { src ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B), contentColor = Color(0xFFF8FAFC)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -161,7 +168,13 @@ private fun SourceFormDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Add Source Link" else "Edit Source Link") },
+        containerColor = Color(0xFF0F172A),
+        titleContentColor = Color(0xFFF8FAFC),
+        textContentColor = Color(0xFFE2E8F0),
+        containerColor = Color(0xFF0F172A),
+        titleContentColor = Color(0xFFF8FAFC),
+        textContentColor = Color(0xFFE2E8F0),
+        title = { Text(if (existing == null) "Add Source Link" else "Edit Source Link", color = Color(0xFFF8FAFC)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -237,7 +250,7 @@ private fun SourceFormDialog(
                         userAgent.trim().ifBlank { null }
                     )
                 },
-                enabled = url.isNotBlank() || existing?.isLocal == true
+                enabled = (url.trim().startsWith("http://", true) || url.trim().startsWith("https://", true)) || existing?.isLocal == true
             ) {
                 Text("Save", maxLines = 1)
             }
