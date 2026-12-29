@@ -32,7 +32,7 @@ val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(name = 
 class AppRepository(private val context: Context) {
 
     companion object {
-        const val DEFAULT_IPTV_ORG_ID = "default_iptv_org_master"
+        const val DEFAULT_PPS_TV_SOURCE_ID = "default_pps_tv_channels_01"
         private const val DEFAULT_SOURCE_PROPS_ASSET = "default_sources.properties"
     }
 
@@ -41,17 +41,26 @@ class AppRepository(private val context: Context) {
         runCatching {
             context.assets.open(DEFAULT_SOURCE_PROPS_ASSET).use { props.load(it) }
         }
-        val id = props.getProperty("default.source.id", DEFAULT_IPTV_ORG_ID).trim().ifBlank { DEFAULT_IPTV_ORG_ID }
-        val name = props.getProperty("default.source.name", "IPTV-Org Master").trim().ifBlank { "IPTV-Org Master" }
-        val url = props.getProperty("default.source.url", "https://iptv-org.github.io/iptv/index.m3u").trim()
+        val id = props.getProperty("default.source.id", DEFAULT_PPS_TV_SOURCE_ID).trim().ifBlank { DEFAULT_PPS_TV_SOURCE_ID }
+        val name = props.getProperty("default.source.name", "PPS TV Channels").trim().ifBlank { "PPS TV Channels" }
+        val assetName = props.getProperty("default.source.asset", "pps_tv_stream_channels_01.m3u").trim()
         val lang = props.getProperty("default.source.target_language", "All").trim().ifBlank { "All" }
         val ua = props.getProperty("default.source.user_agent", "VLC/3.0.20 LibVLC/3.0.20").trim().ifBlank { null }
+        val cacheFile = cacheFileFor(id)
+        if (!cacheFile.exists() && assetName.isNotBlank()) {
+            runCatching {
+                context.assets.open(assetName).use { input ->
+                    cacheFile.parentFile?.mkdirs()
+                    cacheFile.writeBytes(input.readBytes())
+                }
+            }
+        }
         return SourceEntry(
             id = id,
             name = name,
-            url = url,
+            url = "local://$id",
             targetLanguage = lang,
-            isLocal = false,
+            isLocal = true,
             userAgent = ua,
             isDefault = true
         )
@@ -91,7 +100,7 @@ class AppRepository(private val context: Context) {
         val storedSources = decodeList<SourceEntry>(prefs[sourcesKey])
         val effectiveSources = buildList {
             val defaultMaster = loadDefaultMasterSource()
-            if (defaultMaster.url.isNotBlank() && DEFAULT_IPTV_ORG_ID !in deletedDefaults && storedSources.none { it.id == DEFAULT_IPTV_ORG_ID || it.url == defaultMaster.url }) {
+            if (DEFAULT_PPS_TV_SOURCE_ID !in deletedDefaults && storedSources.none { it.id == DEFAULT_PPS_TV_SOURCE_ID || it.url == defaultMaster.url }) {
                 add(defaultMaster)
             }
             addAll(storedSources)
@@ -133,7 +142,7 @@ class AppRepository(private val context: Context) {
 
     suspend fun deleteSource(sourceId: String) {
         context.appDataStore.edit { prefs ->
-            if (sourceId == DEFAULT_IPTV_ORG_ID) {
+            if (sourceId == DEFAULT_PPS_TV_SOURCE_ID || sourceId == "default_pps_tv_channels_01") {
                 val deleted = decodeList<String>(prefs[deletedDefaultsKey]).toMutableSet()
                 deleted.add(sourceId)
                 prefs[deletedDefaultsKey] = json.encodeToString(deleted.toList())
@@ -147,7 +156,7 @@ class AppRepository(private val context: Context) {
     suspend fun restoreDefaultSource() {
         context.appDataStore.edit { prefs ->
             val deleted = decodeList<String>(prefs[deletedDefaultsKey]).toMutableSet()
-            deleted.remove(DEFAULT_IPTV_ORG_ID)
+            deleted.remove(DEFAULT_PPS_TV_SOURCE_ID)
             prefs[deletedDefaultsKey] = json.encodeToString(deleted.toList())
         }
     }
